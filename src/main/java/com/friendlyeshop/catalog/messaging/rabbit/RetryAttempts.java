@@ -12,11 +12,15 @@ public final class RetryAttempts {
     }
 
     public static int of(Message message) {
+        return of(message, RETRY_QUEUE);
+    }
+
+    public static int of(Message message, String retryQueue) {
         List<Map<String, ?>> xDeath = message.getMessageProperties().getXDeathHeader();
         long retries = 0;
         if (xDeath != null) {
             for (Map<String, ?> death : xDeath) {
-                if (RETRY_QUEUE.equals(death.get("queue"))) {
+                if (retryQueue.equals(death.get("queue"))) {
                     retries += deathCount(death);
                 }
             }
