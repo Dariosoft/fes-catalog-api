@@ -48,6 +48,9 @@ public class StockReservation implements Persistable<UUID> {
     @Column(name = "rejected_at")
     private Instant rejectedAt;
 
+    @Column(name = "released_at")
+    private Instant releasedAt;
+
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 
@@ -79,6 +82,15 @@ public class StockReservation implements Persistable<UUID> {
         reservation.createdAt = Objects.requireNonNull(now, "now");
         reservation.updatedAt = now;
         return reservation;
+    }
+
+    public void release(Instant now) {
+        if (status != ReservationStatus.RESERVED) {
+            return;
+        }
+        this.status = ReservationStatus.RELEASED;
+        this.releasedAt = now;
+        this.updatedAt = now;
     }
 
     @Override

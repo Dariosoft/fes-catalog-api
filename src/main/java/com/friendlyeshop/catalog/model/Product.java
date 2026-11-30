@@ -147,6 +147,14 @@ public class Product {
         stock = stock - quantity;
     }
 
+    public void release(int quantity) {
+        if (stock == null || quantity <= 0) {
+            return;
+        }
+        long released = (long) stock + quantity;
+        stock = released > Integer.MAX_VALUE ? Integer.MAX_VALUE : (int) released;
+    }
+
     @PrePersist
     void onCreate() {
         Instant now = Instant.now();
