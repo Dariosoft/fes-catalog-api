@@ -8,8 +8,8 @@ import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.verify;
 
 import com.friendlyeshop.catalog.exception.StockResultPublishException;
-import com.friendlyeshop.catalog.messaging.rabbit.model.StockRejectedMessage;
-import com.friendlyeshop.catalog.messaging.rabbit.model.StockReservedMessage;
+import com.friendlyeshop.catalog.messaging.rabbit.model.dto.StockRejectedMessage;
+import com.friendlyeshop.catalog.messaging.rabbit.model.dto.StockReservedMessage;
 import com.friendlyeshop.catalog.model.StockReservation;
 import com.friendlyeshop.catalog.model.enums.RejectionReason;
 import java.time.Instant;

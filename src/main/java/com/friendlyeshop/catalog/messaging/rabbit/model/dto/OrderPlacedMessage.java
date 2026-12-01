@@ -1,4 +1,4 @@
-package com.friendlyeshop.catalog.messaging.rabbit.model;
+package com.friendlyeshop.catalog.messaging.rabbit.model.dto;
 
 import java.util.List;
 import java.util.UUID;

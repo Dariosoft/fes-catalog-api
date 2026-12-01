@@ -9,8 +9,8 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.friendlyeshop.catalog.messaging.rabbit.RetryAttempts;
-import com.friendlyeshop.catalog.messaging.rabbit.model.OrderPlacedItem;
-import com.friendlyeshop.catalog.messaging.rabbit.model.OrderPlacedMessage;
+import com.friendlyeshop.catalog.messaging.rabbit.model.dto.OrderPlacedItem;
+import com.friendlyeshop.catalog.messaging.rabbit.model.dto.OrderPlacedMessage;
 import com.friendlyeshop.catalog.messaging.rabbit.publisher.StockReserveDeadLetterPublisher;
 import com.friendlyeshop.catalog.messaging.rabbit.publisher.StockResultPublisher;
 import com.friendlyeshop.catalog.messaging.rabbit.reader.OrderPlacedMessageReader;

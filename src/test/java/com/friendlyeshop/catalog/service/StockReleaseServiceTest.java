@@ -7,8 +7,8 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import com.friendlyeshop.catalog.messaging.rabbit.model.StockReleaseItem;
-import com.friendlyeshop.catalog.messaging.rabbit.model.StockReleaseMessage;
+import com.friendlyeshop.catalog.messaging.rabbit.model.dto.StockReleaseItem;
+import com.friendlyeshop.catalog.messaging.rabbit.model.dto.StockReleaseMessage;
 import com.friendlyeshop.catalog.model.Product;
 import com.friendlyeshop.catalog.model.StockReservation;
 import com.friendlyeshop.catalog.model.enums.RejectionReason;

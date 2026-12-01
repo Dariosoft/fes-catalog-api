@@ -1,4 +1,4 @@
-package com.friendlyeshop.catalog.messaging.rabbit.model;
+package com.friendlyeshop.catalog.messaging.rabbit.model.dto;
 
 import com.friendlyeshop.catalog.model.StockReservation;
 import com.friendlyeshop.catalog.model.enums.RejectionReason;

@@ -2,7 +2,7 @@ package com.friendlyeshop.catalog.messaging.rabbit.reader;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.friendlyeshop.catalog.messaging.rabbit.model.StockReleaseMessage;
+import com.friendlyeshop.catalog.messaging.rabbit.model.dto.StockReleaseMessage;
 import java.nio.charset.StandardCharsets;
 import java.util.Optional;
 import java.util.UUID;

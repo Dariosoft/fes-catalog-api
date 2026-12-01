@@ -5,7 +5,7 @@ import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import com.friendlyeshop.catalog.messaging.rabbit.model.StockReleaseMessage;
+import com.friendlyeshop.catalog.messaging.rabbit.model.dto.StockReleaseMessage;
 import com.friendlyeshop.catalog.messaging.rabbit.publisher.StockReleaseDeadLetterPublisher;
 import com.friendlyeshop.catalog.messaging.rabbit.reader.StockReleaseMessageReader;
 import com.friendlyeshop.catalog.service.StockReleaseService;

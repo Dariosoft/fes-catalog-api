@@ -1,4 +1,4 @@
-package com.friendlyeshop.catalog.messaging.rabbit.model;
+package com.friendlyeshop.catalog.messaging.rabbit.model.dto;
 
 import java.time.Instant;
 import java.util.List;

@@ -1,7 +1,7 @@
 package com.friendlyeshop.catalog.messaging.rabbit.listener;
 
 import com.friendlyeshop.catalog.messaging.rabbit.RetryAttempts;
-import com.friendlyeshop.catalog.messaging.rabbit.model.StockReleaseMessage;
+import com.friendlyeshop.catalog.messaging.rabbit.model.dto.StockReleaseMessage;
 import com.friendlyeshop.catalog.messaging.rabbit.publisher.StockReleaseDeadLetterPublisher;
 import com.friendlyeshop.catalog.messaging.rabbit.reader.StockReleaseMessageReader;
 import com.friendlyeshop.catalog.service.StockReleaseService;

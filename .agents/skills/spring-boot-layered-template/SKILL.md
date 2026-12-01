@@ -26,7 +26,7 @@ Use the basic folders for obvious cases:
 - Every `@RestController` declares its own `rootPath` with a class-level `@RequestMapping` (for example `/products`, `/publication`, `/shop`); method mappings stay relative to it.
 - `service/`: use cases, business orchestration, coordination between repositories, models, validations, and external clients.
 - `repository/`: persistence access.
-- `model/`: persistence entities (the database models).
+- `model/`: persistence entities (the database models) and nothing else. See the Model Folder Rule below.
 - `model/dto/`: transport objects that enter or leave through APIs, events, or external contracts.
 - For multi-field use-case inputs, pass a single command or value record (for example `ShopDetails`, `ProductDetails`) instead of positional parameters; adding a field then changes the record and its mapping, not every call site.
 - Inside `model/dto/`, organize DTOs into `request/` for HTTP request bodies, `in/` for inbound commands or external input records (for example `ShopDetails`, `ProductDetails`, `GoogleProfile`), and `out/` for public response contracts (for example `ShopResponse`, `ErrorResponse`).
@@ -36,6 +36,12 @@ Use the basic folders for obvious cases:
 - `model/converters/`: converters (for example, JPA `AttributeConverter`) that map a model value to/from its stored representation.
 - `config/`: properties, beans, framework configuration, CORS, security, serializers, clients configured as infrastructure.
 - `exception/`: custom exceptions and error types.
+
+# Model Folder Rule
+
+Every directory named `model/` — at the package root or nested (for example `messaging/rabbit/model/`, `messaging/kafka/model/`, or `messaging/outbox/model/`) — keeps only JPA persistence entities directly in its root (`@Entity`, `@Embeddable`, `@MappedSuperclass`).
+
+Any class that is not a Postgres entity must not live directly under `model/`. Put DTOs, request/response records, broker payloads, envelopes, message items, and query projections in a `dto/` subfolder (for example `model/dto/` or `messaging/rabbit/model/dto/`). Keep enums in `model/enums/` and converters in `model/converters/`.
 
 # Dependency Direction
 
@@ -139,7 +145,8 @@ Do not mix broker payloads with domain events if they have different responsibil
 
 When `messaging/rabbit/` grows beyond a single adapter, split it by responsibility:
 
-- `model/`: broker payload records, including nested message items.
+- `model/`: persistence entities only, following the Model Folder Rule. Broker payloads are not entities.
+- `model/dto/`: broker payload records, including nested message items.
 - `listener/`: `@RabbitListener` consumers.
 - `reader/`: tolerant readers or parsers for broker payloads.
 - `codec/`: encoders or decoders for a specific broker payload when serialization is a separate responsibility.
@@ -259,7 +266,7 @@ Before creating or moving a class, answer:
 - Does it build or parse HTTP artifacts such as cookies, headers, filters, or problem details? `http/<artifact>/`.
 - Does it represent authentication, authorization, tokens, password, or a principal? `auth/` or `security/`.
 - Does it publish or consume messages/events from a broker? `messaging/` (follow the `messaging/rabbit/` subfolder rules above).
-- Is it a broker payload? `messaging/rabbit/model/`.
+- Is it a broker payload? `messaging/rabbit/model/dto/` (never directly in `model/`).
 - Does it consume a queue? `messaging/rabbit/listener/`.
 - Does it parse a broker payload? `messaging/rabbit/reader/`.
 - Does it encode or decode a broker payload? `messaging/rabbit/codec/`.

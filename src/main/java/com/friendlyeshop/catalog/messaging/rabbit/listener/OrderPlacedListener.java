@@ -1,7 +1,7 @@
 package com.friendlyeshop.catalog.messaging.rabbit.listener;
 
 import com.friendlyeshop.catalog.messaging.rabbit.RetryAttempts;
-import com.friendlyeshop.catalog.messaging.rabbit.model.OrderPlacedMessage;
+import com.friendlyeshop.catalog.messaging.rabbit.model.dto.OrderPlacedMessage;
 import com.friendlyeshop.catalog.messaging.rabbit.publisher.StockReserveDeadLetterPublisher;
 import com.friendlyeshop.catalog.messaging.rabbit.publisher.StockResultPublisher;
 import com.friendlyeshop.catalog.messaging.rabbit.reader.OrderPlacedMessageReader;

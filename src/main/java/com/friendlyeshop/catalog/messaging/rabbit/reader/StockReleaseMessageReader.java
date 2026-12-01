@@ -1,7 +1,7 @@
 package com.friendlyeshop.catalog.messaging.rabbit.reader;
 
-import com.friendlyeshop.catalog.messaging.rabbit.model.StockReleaseItem;
-import com.friendlyeshop.catalog.messaging.rabbit.model.StockReleaseMessage;
+import com.friendlyeshop.catalog.messaging.rabbit.model.dto.StockReleaseItem;
+import com.friendlyeshop.catalog.messaging.rabbit.model.dto.StockReleaseMessage;
 import java.time.Instant;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;

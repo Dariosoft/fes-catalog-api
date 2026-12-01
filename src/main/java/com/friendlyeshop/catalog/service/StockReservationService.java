@@ -1,7 +1,7 @@
 package com.friendlyeshop.catalog.service;
 
-import com.friendlyeshop.catalog.messaging.rabbit.model.OrderPlacedItem;
-import com.friendlyeshop.catalog.messaging.rabbit.model.OrderPlacedMessage;
+import com.friendlyeshop.catalog.messaging.rabbit.model.dto.OrderPlacedItem;
+import com.friendlyeshop.catalog.messaging.rabbit.model.dto.OrderPlacedMessage;
 import com.friendlyeshop.catalog.model.Product;
 import com.friendlyeshop.catalog.model.StockReservation;
 import com.friendlyeshop.catalog.model.enums.RejectionReason;
