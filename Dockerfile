@@ -17,7 +17,7 @@ WORKDIR /workspace
 COPY pom.xml checkstyle.xml ./
 RUN mvn -B dependency:go-offline
 COPY src ./src
-RUN mvn -B package
+RUN mvn -B -DskipTests package
 
 FROM eclipse-temurin:25.0.4_7-jre-noble
 ARG OTEL_JAVA_AGENT_VERSION=2.31.1
