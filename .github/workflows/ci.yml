@@ -14,9 +14,11 @@
 # - Automatic Analysis disabled for the fes-catalog-api project: SonarQube Cloud
 #   rejects CI-based analysis while it is enabled.
 #
-# The SonarQube step runs for every event: the `if` that limited it to the main
-# branch is commented out. With sonar.qualitygate.wait the step waits for the
-# analysis to be processed and fails the job when the quality gate fails.
+# SonarQube Cloud treats dev as the main branch. The organization plan rejects
+# analysis of non-main branches, so the step is skipped on pushes to main.
+# Pull requests and pushes to dev still analyze. With sonar.qualitygate.wait the
+# step waits for the analysis to be processed and fails the job when the quality
+# gate fails.
 #
 # Dependency vulnerabilities are reported, not enforced yet: set exit-code to
 # '1' on the Trivy step to fail the job on HIGH or CRITICAL findings.
@@ -83,7 +85,8 @@ jobs:
           skip-dirs: target,.git
 
       - name: SonarQube Cloud analysis
-        #if: github.ref == 'refs/heads/main'
+        # dev is SonarQube Cloud's main branch; the plan rejects non-main branches.
+        if: github.event_name == 'pull_request' || github.ref == 'refs/heads/dev'
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
         run: ./mvnw --batch-mode sonar:sonar -Dsonar.qualitygate.wait=true
