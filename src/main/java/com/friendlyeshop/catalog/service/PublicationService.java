@@ -57,14 +57,23 @@ public class PublicationService {
     }
 
     @Transactional(readOnly = true)
-    public PublicationPageResponse list(String name, String rawPage, String rawSize) {
+    public PublicationPageResponse list(String name, String rawPage, String rawSize, String rawSellerAccountId) {
         int size = normalizeSize(rawSize);
         int page = normalizePage(rawPage);
         String filter = normalizeName(name);
-        Page<Product> result = findPage(filter, page, size);
+        String rawSeller = normalizeName(rawSellerAccountId);
+        UUID sellerAccountId = null;
+        if (rawSeller != null) {
+            try {
+                sellerAccountId = UUID.fromString(rawSeller);
+            } catch (IllegalArgumentException invalidSeller) {
+                return responseMapper.toPublicationPage(List.of(), Map.of(), page, size, 0, 0);
+            }
+        }
+        Page<Product> result = findPage(filter, sellerAccountId, page, size);
         if (result.getTotalElements() > 0 && page > result.getTotalPages()) {
             page = result.getTotalPages();
-            result = findPage(filter, page, size);
+            result = findPage(filter, sellerAccountId, page, size);
         }
         if (result.isEmpty()) {
             return responseMapper.toPublicationPage(List.of(), Map.of(), page, size, 0, 0);
@@ -125,11 +134,18 @@ public class PublicationService {
         return drafts.size();
     }
 
-    private Page<Product> findPage(String name, int page, int size) {
+    private Page<Product> findPage(String name, UUID sellerAccountId, int page, int size) {
         Pageable pageable = PageRequest.of(page - 1, size, PAGE_SORT);
+        if (sellerAccountId == null) {
+            return name == null
+                    ? productRepository.findPublished(ProductStage.PUBLISHED, MINIMUM_STOCK, pageable)
+                    : productRepository.findPublishedByName(ProductStage.PUBLISHED, MINIMUM_STOCK, name, pageable);
+        }
         return name == null
-                ? productRepository.findPublished(ProductStage.PUBLISHED, MINIMUM_STOCK, pageable)
-                : productRepository.findPublishedByName(ProductStage.PUBLISHED, MINIMUM_STOCK, name, pageable);
+                ? productRepository.findPublishedBySeller(ProductStage.PUBLISHED, MINIMUM_STOCK, sellerAccountId,
+                        pageable)
+                : productRepository.findPublishedBySellerAndName(ProductStage.PUBLISHED, MINIMUM_STOCK,
+                        sellerAccountId, name, pageable);
     }
 
     private Map<UUID, List<ProductImage>> imagesByProductId(List<Product> products) {

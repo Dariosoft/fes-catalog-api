@@ -195,6 +195,107 @@ class ProductRepositoryIntegrationTest {
         assertThat(byAccent).isEmpty();
     }
 
+    @SuppressWarnings("null")
+    @Test
+    void findPublishedBySellerReturnsOnlyVisibleProductsOfThatSeller() {
+        UUID seller = UUID.randomUUID();
+        Product visible = publishedProduct(seller, "Visible", 3);
+        Product withoutStock = publishedProduct(seller, "Sin stock informado", null);
+        Product draft = Product.openNew(seller,
+                new ProductDetails("Borrador", null, new BigDecimal("10.00"), Currency.ARS, 3));
+        Product deleted = publishedProduct(seller, "Borrado", 3);
+        deleted.deleteLogically(Instant.now());
+        Product zeroStock = publishedProduct(seller, "Sin stock cero", 0);
+        Product otherSeller = publishedProduct(UUID.randomUUID(), "Otro vendedor", 8);
+        productRepository.saveAllAndFlush(
+                List.of(visible, withoutStock, draft, deleted, zeroStock, otherSeller));
+        entityManager.clear();
+
+        var page = productRepository.findPublishedBySeller(ProductStage.PUBLISHED, 0, seller, Pageable.unpaged());
+
+        assertThat(page.getContent()).extracting(Product::getName)
+                .containsExactlyInAnyOrder("Visible", "Sin stock informado");
+        assertThat(page.getTotalElements()).isEqualTo(2);
+    }
+
+    @Test
+    void findPublishedBySellerReturnsEmptyForUnknownSeller() {
+        productRepository.saveAndFlush(publishedProduct(UUID.randomUUID(), "Visible", 3));
+        entityManager.clear();
+
+        var page = productRepository.findPublishedBySeller(ProductStage.PUBLISHED, 0, UUID.randomUUID(),
+                Pageable.unpaged());
+
+        assertThat(page.getContent()).isEmpty();
+        assertThat(page.getTotalElements()).isZero();
+    }
+
+    @SuppressWarnings("null")
+    @Test
+    void findPublishedBySellerAndNameCombinesFiltersIgnoringCaseButKeepingAccents() {
+        UUID seller = UUID.randomUUID();
+        Product sneakers = publishedProduct(seller, "Zapatillas Running", 3);
+        Product coffee = publishedProduct(seller, "Café molido", 2);
+        Product otherSellerSneakers = publishedProduct(UUID.randomUUID(), "Zapatillas Urbanas", 4);
+        productRepository.saveAllAndFlush(List.of(sneakers, coffee, otherSellerSneakers));
+        entityManager.clear();
+
+        var byCase = productRepository.findPublishedBySellerAndName(ProductStage.PUBLISHED, 0, seller,
+                "zapatillas running", Pageable.unpaged());
+        var byAccent = productRepository.findPublishedBySellerAndName(ProductStage.PUBLISHED, 0, seller,
+                "cafe molido", Pageable.unpaged());
+        var withoutAccentName = productRepository.findPublishedBySellerAndName(ProductStage.PUBLISHED, 0, seller,
+                "ZAPATILLAS", Pageable.unpaged());
+
+        assertThat(byCase.getContent()).extracting(Product::getName).containsExactly("Zapatillas Running");
+        assertThat(byAccent.getContent()).isEmpty();
+        assertThat(withoutAccentName.getContent()).extracting(Product::getName)
+                .containsExactly("Zapatillas Running");
+        assertThat(withoutAccentName.getTotalElements()).isEqualTo(1);
+    }
+
+    @SuppressWarnings("unchecked")
+    @Test
+    void findPublishedBySellerAndNameKeepsStableOrderAcrossPages() {
+        UUID seller = UUID.randomUUID();
+        Instant base = Instant.parse("2026-01-01T00:00:00Z");
+        Product oldest = publishedProduct(seller, "Camiseta vieja", 1);
+        Product tiedFirst = publishedProduct(seller, "Camiseta empate uno", 1);
+        Product tiedSecond = publishedProduct(seller, "Camiseta empate dos", 1);
+        Product newest = publishedProduct(seller, "Camiseta nueva", 1);
+        productRepository.saveAllAndFlush(List.of(oldest, tiedFirst, tiedSecond, newest));
+        setCreatedAt(oldest, base);
+        setCreatedAt(tiedFirst, base.plusSeconds(10));
+        setCreatedAt(tiedSecond, base.plusSeconds(10));
+        setCreatedAt(newest, base.plusSeconds(20));
+        entityManager.clear();
+
+        Sort sort = Sort.by(Sort.Order.desc("createdAt"), Sort.Order.asc("id"));
+        List<Product> firstPage = productRepository
+                .findPublishedBySellerAndName(ProductStage.PUBLISHED, 0, seller, "camiseta",
+                        PageRequest.of(0, 2, sort))
+                .getContent();
+        List<Product> secondPage = productRepository
+                .findPublishedBySellerAndName(ProductStage.PUBLISHED, 0, seller, "camiseta",
+                        PageRequest.of(1, 2, sort))
+                .getContent();
+
+        List<Object> expectedOrder = entityManager.createNativeQuery("""
+                select id from products
+                where stage = 'published' and deleted_at is null and owner_account_id = :seller
+                  and (stock is null or stock > 0)
+                  and lower(name) like lower(concat('%', 'camiseta', '%'))
+                order by created_at desc, id asc
+                """).setParameter("seller", seller).getResultList();
+        List<String> pagedOrder = Stream.concat(firstPage.stream(), secondPage.stream())
+                .map(product -> product.getId().toString())
+                .toList();
+
+        assertThat(pagedOrder).containsExactlyElementsOf(expectedOrder.stream().map(Object::toString).toList());
+        assertThat(firstPage).extracting(Product::getName).first().isEqualTo("Camiseta nueva");
+        assertThat(secondPage).extracting(Product::getName).last().isEqualTo("Camiseta vieja");
+    }
+
     @Test
     void findsImagesForSeveralProductsInOneCall() {
         Product first = publishedProduct(UUID.randomUUID(), "Primero", 1);

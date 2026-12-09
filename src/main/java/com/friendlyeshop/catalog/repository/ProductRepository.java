@@ -63,6 +63,42 @@ public interface ProductRepository extends JpaRepository<Product, UUID> {
             Pageable pageable);
 
     /**
+     * Same public visibility rules as {@link #findPublished}, restricted to the publications of the given
+     * seller. The equality on the owner implies a non-null owner, so no extra null check is needed.
+     */
+    @Query("""
+            select p from Product p
+            where p.stage = :stage
+              and p.deletedAt is null
+              and p.ownerAccountId = :sellerAccountId
+              and (p.stock is null or p.stock > :minimumStock)
+            """)
+    Page<Product> findPublishedBySeller(
+            @Param("stage") ProductStage stage,
+            @Param("minimumStock") int minimumStock,
+            @Param("sellerAccountId") UUID sellerAccountId,
+            Pageable pageable);
+
+    /**
+     * Same seller-scoped visibility rules as {@link #findPublishedBySeller}, restricted to names containing
+     * the given text regardless of letter case. Accents stay significant.
+     */
+    @Query("""
+            select p from Product p
+            where p.stage = :stage
+              and p.deletedAt is null
+              and p.ownerAccountId = :sellerAccountId
+              and (p.stock is null or p.stock > :minimumStock)
+              and lower(p.name) like lower(concat('%', :name, '%'))
+            """)
+    Page<Product> findPublishedBySellerAndName(
+            @Param("stage") ProductStage stage,
+            @Param("minimumStock") int minimumStock,
+            @Param("sellerAccountId") UUID sellerAccountId,
+            @Param("name") String name,
+            Pageable pageable);
+
+    /**
      * Returns a single public publication by its identifier, applying the same visibility rules used by
      * {@link #findPublished}: published, not logically deleted, owned by an account and with unknown or
      * positive stock.
