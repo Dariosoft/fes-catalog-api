@@ -31,8 +31,9 @@ public class PublicationController {
     public PublicationPageResponse list(
             @RequestParam(required = false) String name,
             @RequestParam(required = false) String page,
-            @RequestParam(required = false) String size) {
-        return publicationService.list(name, page, size);
+            @RequestParam(required = false) String size,
+            @RequestParam(required = false) String sellerAccountId) {
+        return publicationService.list(name, page, size, sellerAccountId);
     }
 
     @GetMapping("/{id}")

@@ -71,7 +71,7 @@ class PublicationServiceTest {
     void appliesDefaultPageAndSizeWhenParametersAreMissing() {
         when(productRepository.findPublished(any(), anyInt(), any(Pageable.class))).thenReturn(Page.empty());
 
-        PublicationPageResponse response = service.list(null, null, null);
+        PublicationPageResponse response = service.list(null, null, null, null);
 
         assertThat(response.page()).isEqualTo(1);
         assertThat(response.size()).isEqualTo(24);
@@ -85,7 +85,7 @@ class PublicationServiceTest {
     void fallsBackToDefaultPageForInvalidValues(String rawPage) {
         when(productRepository.findPublished(any(), anyInt(), any(Pageable.class))).thenReturn(Page.empty());
 
-        PublicationPageResponse response = service.list(null, rawPage, "10");
+        PublicationPageResponse response = service.list(null, rawPage, "10", null);
 
         assertThat(response.page()).isEqualTo(1);
         assertThat(response.size()).isEqualTo(10);
@@ -97,7 +97,7 @@ class PublicationServiceTest {
     void fallsBackToDefaultSizeForInvalidValues(String rawSize) {
         when(productRepository.findPublished(any(), anyInt(), any(Pageable.class))).thenReturn(Page.empty());
 
-        PublicationPageResponse response = service.list(null, null, rawSize);
+        PublicationPageResponse response = service.list(null, null, rawSize, null);
 
         assertThat(response.size()).isEqualTo(24);
         assertThat(capturedPageable().getPageSize()).isEqualTo(24);
@@ -107,7 +107,7 @@ class PublicationServiceTest {
     void keepsValidPageAndSize() {
         when(productRepository.findPublished(any(), anyInt(), any(Pageable.class))).thenReturn(Page.empty());
 
-        PublicationPageResponse response = service.list(null, "3", "50");
+        PublicationPageResponse response = service.list(null, "3", "50", null);
 
         assertThat(response.page()).isEqualTo(3);
         assertThat(response.size()).isEqualTo(50);
@@ -125,7 +125,7 @@ class PublicationServiceTest {
                 .thenReturn(new PageImpl<>(List.of(newest, older), firstPage, 30));
         when(productImageRepository.findByProductIdIn(List.of(newest.getId(), older.getId()))).thenReturn(List.of());
 
-        PublicationPageResponse response = service.list(null, null, null);
+        PublicationPageResponse response = service.list(null, null, null, null);
 
         Pageable pageable = capturedPageable();
         assertThat(pageable.getPageNumber()).isZero();
@@ -143,7 +143,7 @@ class PublicationServiceTest {
         when(productRepository.findPublished(any(), anyInt(), any(Pageable.class)))
                 .thenReturn(new PageImpl<>(List.of(), PageRequest.of(0, 24), 0));
 
-        service.list(null, null, null);
+        service.list(null, null, null, null);
 
         verify(productRepository, never()).save(any(Product.class));
         verify(productRepository, never()).saveAll(any());
@@ -167,7 +167,7 @@ class PublicationServiceTest {
         when(productImageRepository.findByProductIdIn(lastPageProducts.stream().map(Product::getId).toList()))
                 .thenReturn(List.of());
 
-        PublicationPageResponse response = service.list(null, "5", "24");
+        PublicationPageResponse response = service.list(null, "5", "24", null);
 
         ArgumentCaptor<Pageable> captor = ArgumentCaptor.forClass(Pageable.class);
         verify(productRepository, times(2)).findPublished(eq(ProductStage.PUBLISHED), eq(0), captor.capture());
@@ -184,7 +184,7 @@ class PublicationServiceTest {
         when(productRepository.findPublished(eq(ProductStage.PUBLISHED), eq(0), any(Pageable.class)))
                 .thenReturn(new PageImpl<>(List.of(), PageRequest.of(6, 10), 0));
 
-        PublicationPageResponse response = service.list(" ", "7", "10");
+        PublicationPageResponse response = service.list(" ", "7", "10", null);
 
         assertThat(response.items()).isEmpty();
         assertThat(response.totalItems()).isZero();
@@ -199,7 +199,7 @@ class PublicationServiceTest {
         when(productRepository.findPublished(eq(ProductStage.PUBLISHED), eq(0), any(Pageable.class)))
                 .thenReturn(new PageImpl<>(List.of(), PageRequest.of(0, 24), 0));
 
-        service.list("   ", null, null);
+        service.list("   ", null, null, null);
 
         verify(productRepository).findPublished(eq(ProductStage.PUBLISHED), eq(0), any(Pageable.class));
         verify(productRepository, never()).findPublishedByName(any(), anyInt(), any(), any());
@@ -210,11 +210,23 @@ class PublicationServiceTest {
         when(productRepository.findPublishedByName(eq(ProductStage.PUBLISHED), eq(0), eq("Café"),
                 any(Pageable.class))).thenReturn(new PageImpl<>(List.of(), PageRequest.of(0, 24), 0));
 
-        service.list("  Café  ", null, null);
+        service.list("  Café  ", null, null, null);
 
         verify(productRepository).findPublishedByName(eq(ProductStage.PUBLISHED), eq(0), eq("Café"),
                 any(Pageable.class));
         verify(productRepository, never()).findPublished(any(), anyInt(), any(Pageable.class));
+    }
+
+    @Test
+    void ignoresBlankSellerAccountIdAndUsesTheUnfilteredQuery() {
+        when(productRepository.findPublished(eq(ProductStage.PUBLISHED), eq(0), any(Pageable.class)))
+                .thenReturn(new PageImpl<>(List.of(), PageRequest.of(0, 24), 0));
+
+        service.list(null, null, null, "   ");
+
+        verify(productRepository).findPublished(eq(ProductStage.PUBLISHED), eq(0), any(Pageable.class));
+        verify(productRepository, never()).findPublishedBySeller(any(), anyInt(), any(), any());
+        verify(productRepository, never()).findPublishedBySellerAndName(any(), anyInt(), any(), any(), any());
     }
 
     @ParameterizedTest
@@ -223,7 +235,7 @@ class PublicationServiceTest {
         when(productRepository.findPublished(any(), anyInt(), any(Pageable.class)))
                 .thenReturn(new PageImpl<>(List.of(), PageRequest.of(0, 100), 0));
 
-        PublicationPageResponse response = service.list(null, null, rawSize);
+        PublicationPageResponse response = service.list(null, null, rawSize, null);
 
         assertThat(response.size()).isEqualTo(100);
         assertThat(capturedPageable().getPageSize()).isEqualTo(100);
@@ -236,7 +248,7 @@ class PublicationServiceTest {
                 .thenReturn(new PageImpl<>(List.of(product), PageRequest.of(0, 24), 25));
         when(productImageRepository.findByProductIdIn(List.of(product.getId()))).thenReturn(List.of());
 
-        PublicationPageResponse response = service.list(null, null, null);
+        PublicationPageResponse response = service.list(null, null, null, null);
 
         assertThat(response.totalItems()).isEqualTo(25);
         assertThat(response.totalPages()).isEqualTo(2);
@@ -254,13 +266,144 @@ class PublicationServiceTest {
         when(productImageRepository.findByProductIdIn(List.of(withImage.getId(), withoutImage.getId())))
                 .thenReturn(List.of(image));
 
-        PublicationPageResponse response = service.list(null, null, null);
+        PublicationPageResponse response = service.list(null, null, null, null);
 
         assertThat(response.items().get(0).images()).singleElement().satisfies(publicImage -> {
             assertThat(publicImage.id()).isEqualTo(imageId);
             assertThat(publicImage.url()).isEqualTo("https://api.fes.test/catalog/images/" + imageId);
         });
         assertThat(response.items().get(1).images()).isEmpty();
+    }
+
+    @Test
+    void usesTheSellerQueryWhenOnlySellerIsGiven() {
+        UUID seller = UUID.randomUUID();
+        Product product = publishedProduct("Del vendedor");
+        when(productRepository.findPublishedBySeller(eq(ProductStage.PUBLISHED), eq(0), eq(seller),
+                any(Pageable.class)))
+                .thenReturn(new PageImpl<>(List.of(product), PageRequest.of(0, 24), 1));
+        when(productImageRepository.findByProductIdIn(List.of(product.getId()))).thenReturn(List.of());
+
+        PublicationPageResponse response = service.list(null, null, null, seller.toString());
+
+        ArgumentCaptor<Pageable> captor = ArgumentCaptor.forClass(Pageable.class);
+        verify(productRepository).findPublishedBySeller(eq(ProductStage.PUBLISHED), eq(0), eq(seller),
+                captor.capture());
+        assertThat(captor.getValue().getSort()).isEqualTo(Sort.by(Order.desc("createdAt"), Order.asc("id")));
+        assertThat(response.items()).extracting(PublicationResponse::name).containsExactly("Del vendedor");
+        assertThat(response.totalItems()).isEqualTo(1);
+        assertThat(response.totalPages()).isEqualTo(1);
+        verify(productRepository, never()).findPublished(any(), anyInt(), any());
+        verify(productRepository, never()).findPublishedByName(any(), anyInt(), any(), any());
+        verify(productRepository, never()).findPublishedBySellerAndName(any(), anyInt(), any(), any(), any());
+    }
+
+    @Test
+    void usesTheSellerAndNameQueryWhenBothFiltersAreGiven() {
+        UUID seller = UUID.randomUUID();
+        Product product = publishedProduct("Café del vendedor");
+        when(productRepository.findPublishedBySellerAndName(eq(ProductStage.PUBLISHED), eq(0), eq(seller),
+                eq("Café"), any(Pageable.class)))
+                .thenReturn(new PageImpl<>(List.of(product), PageRequest.of(0, 24), 1));
+        when(productImageRepository.findByProductIdIn(List.of(product.getId()))).thenReturn(List.of());
+
+        PublicationPageResponse response = service.list("  Café  ", null, null, seller.toString());
+
+        verify(productRepository).findPublishedBySellerAndName(eq(ProductStage.PUBLISHED), eq(0), eq(seller),
+                eq("Café"), any(Pageable.class));
+        assertThat(response.totalItems()).isEqualTo(1);
+        assertThat(response.totalPages()).isEqualTo(1);
+        verify(productRepository, never()).findPublishedBySeller(any(), anyInt(), any(), any());
+        verify(productRepository, never()).findPublished(any(), anyInt(), any());
+    }
+
+    @Test
+    void computesSellerTotalsAndPagesFromTheFilteredPage() {
+        UUID seller = UUID.randomUUID();
+        Product product = publishedProduct("Del vendedor");
+        when(productRepository.findPublishedBySeller(eq(ProductStage.PUBLISHED), eq(0), eq(seller),
+                any(Pageable.class)))
+                .thenReturn(new PageImpl<>(List.of(product), PageRequest.of(0, 24), 50));
+        when(productImageRepository.findByProductIdIn(List.of(product.getId()))).thenReturn(List.of());
+
+        PublicationPageResponse response = service.list(null, null, null, seller.toString());
+
+        assertThat(response.totalItems()).isEqualTo(50);
+        assertThat(response.totalPages()).isEqualTo(3);
+        assertThat(response.page()).isEqualTo(1);
+    }
+
+    @Test
+    void clampsRequestedSellerPageToTheLastAvailableSellerPage() {
+        UUID seller = UUID.randomUUID();
+        List<Product> lastPageProducts = List.of(publishedProduct("Uno"), publishedProduct("Dos"),
+                publishedProduct("Tres"), publishedProduct("Cuatro"), publishedProduct("Cinco"),
+                publishedProduct("Seis"));
+        when(productRepository.findPublishedBySeller(eq(ProductStage.PUBLISHED), eq(0), eq(seller),
+                any(Pageable.class))).thenAnswer(invocation -> {
+                    Pageable requested = invocation.getArgument(3);
+                    return requested.getPageNumber() == 4
+                            ? new PageImpl<Product>(List.of(), requested, 30)
+                            : new PageImpl<>(lastPageProducts, requested, 30);
+                });
+        when(productImageRepository.findByProductIdIn(lastPageProducts.stream().map(Product::getId).toList()))
+                .thenReturn(List.of());
+
+        PublicationPageResponse response = service.list(null, "5", "24", seller.toString());
+
+        ArgumentCaptor<Pageable> captor = ArgumentCaptor.forClass(Pageable.class);
+        verify(productRepository, times(2)).findPublishedBySeller(eq(ProductStage.PUBLISHED), eq(0), eq(seller),
+                captor.capture());
+        assertThat(captor.getAllValues()).extracting(Pageable::getPageNumber).containsExactly(4, 1);
+        assertThat(response.page()).isEqualTo(2);
+        assertThat(response.totalPages()).isEqualTo(2);
+        assertThat(response.totalItems()).isEqualTo(30);
+        assertThat(response.items()).extracting(PublicationResponse::name).containsExactly("Uno", "Dos", "Tres",
+                "Cuatro", "Cinco", "Seis");
+    }
+
+    @Test
+    void returnsEmptyPageWithoutQueryingForAnInvalidSellerAccountId() {
+        PublicationPageResponse response = service.list(null, "2", "10", "not-a-uuid");
+
+        assertThat(response.items()).isEmpty();
+        assertThat(response.page()).isEqualTo(2);
+        assertThat(response.size()).isEqualTo(10);
+        assertThat(response.totalItems()).isZero();
+        assertThat(response.totalPages()).isZero();
+        verifyNoInteractions(productRepository, productImageRepository);
+    }
+
+    @Test
+    void returnsEmptyPageWhenTheSellerHasNoVisiblePublications() {
+        UUID seller = UUID.randomUUID();
+        when(productRepository.findPublishedBySeller(eq(ProductStage.PUBLISHED), eq(0), eq(seller),
+                any(Pageable.class)))
+                .thenReturn(new PageImpl<>(List.of(), PageRequest.of(0, 24), 0));
+
+        PublicationPageResponse response = service.list(null, null, null, seller.toString());
+
+        assertThat(response.items()).isEmpty();
+        assertThat(response.totalItems()).isZero();
+        assertThat(response.totalPages()).isZero();
+        verify(productRepository).findPublishedBySeller(eq(ProductStage.PUBLISHED), eq(0), eq(seller),
+                any(Pageable.class));
+        verifyNoInteractions(productImageRepository);
+    }
+
+    @Test
+    void returnsEmptyPageWhenNoSellerPublicationMatchesTheName() {
+        UUID seller = UUID.randomUUID();
+        when(productRepository.findPublishedBySellerAndName(eq(ProductStage.PUBLISHED), eq(0), eq(seller),
+                eq("cafe"), any(Pageable.class)))
+                .thenReturn(new PageImpl<>(List.of(), PageRequest.of(0, 24), 0));
+
+        PublicationPageResponse response = service.list("cafe", null, null, seller.toString());
+
+        assertThat(response.items()).isEmpty();
+        assertThat(response.totalItems()).isZero();
+        assertThat(response.totalPages()).isZero();
+        verifyNoInteractions(productImageRepository);
     }
 
     private static Product publishedProduct(String name) {

@@ -39,7 +39,7 @@ class CorsConfigurationTest {
 
     @Test
     void allowsStorefrontOriginOnGet() throws Exception {
-        when(publicationService.list(isNull(), isNull(), isNull()))
+        when(publicationService.list(isNull(), isNull(), isNull(), isNull()))
                 .thenReturn(new PublicationPageResponse(List.of(), 1, 24, 0, 0));
 
         mockMvc.perform(get("/catalog/publication").header(HttpHeaders.ORIGIN, STORE_ORIGIN))

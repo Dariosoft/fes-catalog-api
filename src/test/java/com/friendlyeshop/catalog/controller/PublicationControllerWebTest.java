@@ -47,7 +47,7 @@ class PublicationControllerWebTest {
         PublicationResponse item = new PublicationResponse(UUID.randomUUID(), "Café molido",
                 new BigDecimal("1234.50"), Currency.ARS, 7, List.of(new ProductImageResponse(imageId,
                         "https://api.fes.test/catalog/images/" + imageId)));
-        when(publicationService.list(null, null, null))
+        when(publicationService.list(null, null, null, null))
                 .thenReturn(new PublicationPageResponse(List.of(item), 1, 24, 57, 3));
 
         mockMvc.perform(get("/catalog/publication"))
@@ -70,7 +70,7 @@ class PublicationControllerWebTest {
 
     @Test
     void forwardsNameAndPaginationParameters() throws Exception {
-        when(publicationService.list("cafe", "2", "12")).thenReturn(page());
+        when(publicationService.list("cafe", "2", "12", null)).thenReturn(page());
 
         mockMvc.perform(get("/catalog/publication")
                         .param("name", "cafe")
@@ -78,12 +78,12 @@ class PublicationControllerWebTest {
                         .param("size", "12"))
                 .andExpect(status().isOk());
 
-        verify(publicationService).list("cafe", "2", "12");
+        verify(publicationService).list("cafe", "2", "12", null);
     }
 
     @Test
     void keepsNonNumericParametersOutOfTheBadRequestPath() throws Exception {
-        when(publicationService.list(null, "abc", "0")).thenReturn(page());
+        when(publicationService.list(null, "abc", "0", null)).thenReturn(page());
 
         mockMvc.perform(get("/catalog/publication")
                         .param("page", "abc")
@@ -94,8 +94,54 @@ class PublicationControllerWebTest {
     }
 
     @Test
+    void forwardsSellerAccountIdToTheService() throws Exception {
+        UUID seller = UUID.randomUUID();
+        when(publicationService.list(null, null, null, seller.toString())).thenReturn(page());
+
+        mockMvc.perform(get("/catalog/publication").param("sellerAccountId", seller.toString()))
+                .andExpect(status().isOk());
+
+        verify(publicationService).list(null, null, null, seller.toString());
+    }
+
+    @Test
+    void keepsInvalidSellerAccountIdOutOfTheBadRequestPath() throws Exception {
+        when(publicationService.list(null, null, null, "not-a-uuid"))
+                .thenReturn(new PublicationPageResponse(List.of(), 1, 24, 0, 0));
+
+        mockMvc.perform(get("/catalog/publication").param("sellerAccountId", "not-a-uuid"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalItems").value(0))
+                .andExpect(jsonPath("$.totalPages").value(0));
+    }
+
+    @Test
+    void keepsTheResponseShapeWhenFilteringBySeller() throws Exception {
+        UUID seller = UUID.randomUUID();
+        PublicationResponse item = new PublicationResponse(UUID.randomUUID(), "Café molido",
+                new BigDecimal("1234.50"), Currency.ARS, 7, List.of());
+        when(publicationService.list(null, null, null, seller.toString()))
+                .thenReturn(new PublicationPageResponse(List.of(item), 1, 24, 1, 1));
+
+        mockMvc.perform(get("/catalog/publication").param("sellerAccountId", seller.toString()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].id").value(item.id().toString()))
+                .andExpect(jsonPath("$.items[0].name").value("Café molido"))
+                .andExpect(jsonPath("$.items[0].price").value(1234.50))
+                .andExpect(jsonPath("$.items[0].currency").value("ARS"))
+                .andExpect(jsonPath("$.items[0].stock").value(7))
+                .andExpect(jsonPath("$.items[0].images").isEmpty())
+                .andExpect(jsonPath("$.items[0].ownerAccountId").doesNotExist())
+                .andExpect(jsonPath("$.items[0].stage").doesNotExist())
+                .andExpect(jsonPath("$.page").value(1))
+                .andExpect(jsonPath("$.size").value(24))
+                .andExpect(jsonPath("$.totalItems").value(1))
+                .andExpect(jsonPath("$.totalPages").value(1));
+    }
+
+    @Test
     void returnsEmptyItemsArrayWhenThereAreNoProducts() throws Exception {
-        when(publicationService.list(null, null, null))
+        when(publicationService.list(null, null, null, null))
                 .thenReturn(new PublicationPageResponse(List.of(), 1, 24, 0, 0));
 
         mockMvc.perform(get("/catalog/publication"))
@@ -107,7 +153,7 @@ class PublicationControllerWebTest {
 
     @Test
     void returnsEmptyImagesArrayForProductWithoutImages() throws Exception {
-        when(publicationService.list(null, null, null)).thenReturn(new PublicationPageResponse(
+        when(publicationService.list(null, null, null, null)).thenReturn(new PublicationPageResponse(
                 List.of(new PublicationResponse(UUID.randomUUID(), "Zapatillas", new BigDecimal("10.00"),
                         Currency.USD, 2, List.of())),
                 1, 24, 1, 1));
@@ -119,7 +165,7 @@ class PublicationControllerWebTest {
 
     @Test
     void returnsTheClampedPageReportedByTheService() throws Exception {
-        when(publicationService.list(null, "5", null))
+        when(publicationService.list(null, "5", null, null))
                 .thenReturn(new PublicationPageResponse(List.of(), 2, 24, 30, 2));
 
         mockMvc.perform(get("/catalog/publication").param("page", "5"))
