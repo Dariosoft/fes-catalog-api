@@ -276,6 +276,7 @@ Before creating or moving a class, answer:
 - Does it repeatedly convert between representations? `mapper/`.
 - Does it validate a reusable rule? `validation/`.
 - Is it an input/output DTO? `model/dto/`.
+- Does an endpoint take several input parameters, whatever the HTTP method? Bind them to one validated request object (`@Valid`, plus `@ModelAttribute` for query params) instead of stacking `@RequestParam`s or widening the handler signature; GET still carries filters as query params, and only when the filter set outgrows the URL switch to a POST search endpoint with a body.
 - Is it an enum? `model/enums/`.
 - Does it convert a model value to or from its stored form? `model/converters/`.
 - Is it a domain/application concept? `model/` (persistence entity).
