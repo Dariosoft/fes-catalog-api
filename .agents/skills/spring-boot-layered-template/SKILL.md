@@ -43,6 +43,10 @@ Every directory named `model/` — at the package root or nested (for example `m
 
 Any class that is not a Postgres entity must not live directly under `model/`. Put DTOs, request/response records, broker payloads, envelopes, message items, and query projections in a `dto/` subfolder (for example `model/dto/` or `messaging/rabbit/model/dto/`). Keep enums in `model/enums/` and converters in `model/converters/`.
 
+# Entity and Contract Cohesion
+
+Do not add columns to an existing entity/table for a distinct subdomain or a group of fields with its own lifecycle (theme, settings, profile). Model it as a related entity/table with a clear 1:1 or 1:N relationship, cascade/orphan removal where the parent owns it, and expose it through a dedicated nested DTO. Never flatten related-entity fields into the parent's response DTO.
+
 # Dependency Direction
 
 `controller/` never accesses `repository/`, JPA, or storage/API clients directly: it calls `service/` and builds the HTTP response. Persistence and external access live in `service/` (through `repository/` and `client/`). Repositories and clients are never injected into controllers.
