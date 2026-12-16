@@ -10,7 +10,10 @@ import jakarta.persistence.Convert;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
+import jakarta.persistence.FetchType;
 import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToOne;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
@@ -54,6 +57,10 @@ public class Product {
 
     @Column(name = "deleted_at")
     private Instant deletedAt;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "category_id")
+    private Category category;
 
     @Version
     @Column(name = "version", nullable = false)
@@ -119,6 +126,10 @@ public class Product {
 
     public void deleteLogically(Instant now) {
         this.deletedAt = now;
+    }
+
+    public void assignCategory(Category category) {
+        this.category = category;
     }
 
     public boolean isDeleted() {

@@ -10,6 +10,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -115,4 +116,8 @@ public interface ProductRepository extends JpaRepository<Product, UUID> {
             @Param("id") UUID id,
             @Param("stage") ProductStage stage,
             @Param("minimumStock") int minimumStock);
+
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("update Product p set p.category = null where p.category.id = :categoryId")
+    int clearCategory(@Param("categoryId") UUID categoryId);
 }

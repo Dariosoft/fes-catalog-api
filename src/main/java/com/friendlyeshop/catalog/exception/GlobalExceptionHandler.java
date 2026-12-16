@@ -33,6 +33,23 @@ public class GlobalExceptionHandler {
         return badRequest("Los datos del producto son inválidos");
     }
 
+    @ExceptionHandler(CategoryNotFoundException.class)
+    public ResponseEntity<ErrorResponse> handleCategoryNotFound(CategoryNotFoundException exception) {
+        return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                .body(ErrorResponse.from("categoria_no_encontrada", exception.getMessage()));
+    }
+
+    @ExceptionHandler(CategoryConflictException.class)
+    public ResponseEntity<ErrorResponse> handleCategoryConflict(CategoryConflictException exception) {
+        return ResponseEntity.status(HttpStatus.CONFLICT)
+                .body(ErrorResponse.from("conflicto_de_categoria", exception.getMessage()));
+    }
+
+    @ExceptionHandler(InvalidCategoryException.class)
+    public ResponseEntity<ErrorResponse> handleInvalidCategory(InvalidCategoryException exception) {
+        return badRequest(exception.getMessage());
+    }
+
     @ExceptionHandler(ProductNotFoundException.class)
     public ResponseEntity<ErrorResponse> handleNotFound(ProductNotFoundException exception) {
         return ResponseEntity.status(HttpStatus.NOT_FOUND)

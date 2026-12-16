@@ -12,6 +12,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.friendlyeshop.catalog.exception.InvalidProductException;
 import com.friendlyeshop.catalog.exception.ProductNotFoundException;
+import com.friendlyeshop.catalog.model.dto.out.CategoryResponse;
 import com.friendlyeshop.catalog.model.dto.out.ProductImageResponse;
 import com.friendlyeshop.catalog.model.dto.out.ProductResponse;
 import com.friendlyeshop.catalog.model.dto.out.PublishCatalogResponse;
@@ -46,7 +47,7 @@ class PublicationControllerWebTest {
         UUID imageId = UUID.randomUUID();
         PublicationResponse item = new PublicationResponse(UUID.randomUUID(), "Café molido",
                 new BigDecimal("1234.50"), Currency.ARS, 7, List.of(new ProductImageResponse(imageId,
-                        "https://api.fes.test/catalog/images/" + imageId)));
+                        "https://api.fes.test/catalog/images/" + imageId)), null);
         when(publicationService.list(null, null, null, null))
                 .thenReturn(new PublicationPageResponse(List.of(item), 1, 24, 57, 3));
 
@@ -64,6 +65,29 @@ class PublicationControllerWebTest {
                 .andExpect(jsonPath("$.items[0].images[0].id").value(imageId.toString()))
                 .andExpect(jsonPath("$.items[0].images[0].url")
                         .value("https://api.fes.test/catalog/images/" + imageId))
+                .andExpect(jsonPath("$.items[0].ownerAccountId").doesNotExist())
+                .andExpect(jsonPath("$.items[0].stage").doesNotExist())
+                .andExpect(jsonPath("$.items[0].category").value(nullValue()));
+    }
+
+    @Test
+    void listsPublicationsWithCategoryKeepingOtherFields() throws Exception {
+        UUID categoryId = UUID.randomUUID();
+        PublicationResponse item = new PublicationResponse(UUID.randomUUID(), "Café molido",
+                new BigDecimal("1234.50"), Currency.ARS, 7, List.of(), new CategoryResponse(categoryId, "Bebidas"));
+        when(publicationService.list(null, null, null, null))
+                .thenReturn(new PublicationPageResponse(List.of(item), 1, 24, 1, 1));
+
+        mockMvc.perform(get("/catalog/publication"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].id").value(item.id().toString()))
+                .andExpect(jsonPath("$.items[0].name").value("Café molido"))
+                .andExpect(jsonPath("$.items[0].price").value(1234.50))
+                .andExpect(jsonPath("$.items[0].currency").value("ARS"))
+                .andExpect(jsonPath("$.items[0].stock").value(7))
+                .andExpect(jsonPath("$.items[0].images").isEmpty())
+                .andExpect(jsonPath("$.items[0].category.id").value(categoryId.toString()))
+                .andExpect(jsonPath("$.items[0].category.name").value("Bebidas"))
                 .andExpect(jsonPath("$.items[0].ownerAccountId").doesNotExist())
                 .andExpect(jsonPath("$.items[0].stage").doesNotExist());
     }
@@ -119,7 +143,7 @@ class PublicationControllerWebTest {
     void keepsTheResponseShapeWhenFilteringBySeller() throws Exception {
         UUID seller = UUID.randomUUID();
         PublicationResponse item = new PublicationResponse(UUID.randomUUID(), "Café molido",
-                new BigDecimal("1234.50"), Currency.ARS, 7, List.of());
+                new BigDecimal("1234.50"), Currency.ARS, 7, List.of(), null);
         when(publicationService.list(null, null, null, seller.toString()))
                 .thenReturn(new PublicationPageResponse(List.of(item), 1, 24, 1, 1));
 
@@ -155,7 +179,7 @@ class PublicationControllerWebTest {
     void returnsEmptyImagesArrayForProductWithoutImages() throws Exception {
         when(publicationService.list(null, null, null, null)).thenReturn(new PublicationPageResponse(
                 List.of(new PublicationResponse(UUID.randomUUID(), "Zapatillas", new BigDecimal("10.00"),
-                        Currency.USD, 2, List.of())),
+                        Currency.USD, 2, List.of(), null)),
                 1, 24, 1, 1));
 
         mockMvc.perform(get("/catalog/publication"))
@@ -183,7 +207,7 @@ class PublicationControllerWebTest {
         UUID imageId = UUID.randomUUID();
         PublicationDetailResponse detail = new PublicationDetailResponse(id, "Café molido",
                 new BigDecimal("1234.50"), Currency.ARS, 7, "Café de tueste medio", seller,
-                List.of(new ProductImageResponse(imageId, "https://api.fes.test/catalog/images/" + imageId)));
+                List.of(new ProductImageResponse(imageId, "https://api.fes.test/catalog/images/" + imageId)), null);
         when(publicationService.detail(id)).thenReturn(detail);
 
         mockMvc.perform(get("/catalog/publication/{id}", id))
@@ -201,21 +225,47 @@ class PublicationControllerWebTest {
                 .andExpect(jsonPath("$.stage").doesNotExist())
                 .andExpect(jsonPath("$.ownerAccountId").doesNotExist())
                 .andExpect(jsonPath("$.email").doesNotExist())
-                .andExpect(jsonPath("$.credentials").doesNotExist());
+                .andExpect(jsonPath("$.credentials").doesNotExist())
+                .andExpect(jsonPath("$.category").value(nullValue()));
+    }
+
+    @Test
+    void returnsPublicationDetailWithCategoryKeepingOtherFields() throws Exception {
+        UUID id = UUID.randomUUID();
+        UUID seller = UUID.randomUUID();
+        UUID categoryId = UUID.randomUUID();
+        PublicationDetailResponse detail = new PublicationDetailResponse(id, "Café molido",
+                new BigDecimal("1234.50"), Currency.ARS, 7, "Café de tueste medio", seller, List.of(),
+                new CategoryResponse(categoryId, "Bebidas"));
+        when(publicationService.detail(id)).thenReturn(detail);
+
+        mockMvc.perform(get("/catalog/publication/{id}", id))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(id.toString()))
+                .andExpect(jsonPath("$.name").value("Café molido"))
+                .andExpect(jsonPath("$.price").value(1234.50))
+                .andExpect(jsonPath("$.currency").value("ARS"))
+                .andExpect(jsonPath("$.stock").value(7))
+                .andExpect(jsonPath("$.description").value("Café de tueste medio"))
+                .andExpect(jsonPath("$.sellerAccountId").value(seller.toString()))
+                .andExpect(jsonPath("$.images").isEmpty())
+                .andExpect(jsonPath("$.category.id").value(categoryId.toString()))
+                .andExpect(jsonPath("$.category.name").value("Bebidas"));
     }
 
     @Test
     void serializesNullDescriptionAndEmptyImages() throws Exception {
         UUID id = UUID.randomUUID();
         PublicationDetailResponse detail = new PublicationDetailResponse(id, "Zapatillas",
-                new BigDecimal("10.00"), Currency.USD, null, null, UUID.randomUUID(), List.of());
+                new BigDecimal("10.00"), Currency.USD, null, null, UUID.randomUUID(), List.of(), null);
         when(publicationService.detail(id)).thenReturn(detail);
 
         mockMvc.perform(get("/catalog/publication/{id}", id))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.description").value(nullValue()))
                 .andExpect(jsonPath("$.stock").value(nullValue()))
-                .andExpect(jsonPath("$.images").isEmpty());
+                .andExpect(jsonPath("$.images").isEmpty())
+                .andExpect(jsonPath("$.category").value(nullValue()));
     }
 
     @Test
@@ -304,13 +354,14 @@ class PublicationControllerWebTest {
 
     private ProductResponse productResponse() {
         return new ProductResponse(UUID.randomUUID(), UUID.randomUUID(), "Zapatillas", null,
-                new BigDecimal("10.00"), Currency.ARS, 3, ProductStage.DRAFT, List.of(), Instant.now(), Instant.now());
+                new BigDecimal("10.00"), Currency.ARS, 3, ProductStage.DRAFT, List.of(), Instant.now(), Instant.now(),
+                null);
     }
 
     private PublicationPageResponse page() {
         return new PublicationPageResponse(
                 List.of(new PublicationResponse(UUID.randomUUID(), "Zapatillas", new BigDecimal("10.00"),
-                        Currency.ARS, 2, List.of())),
+                        Currency.ARS, 2, List.of(), null)),
                 1, 24, 1, 1);
     }
 }

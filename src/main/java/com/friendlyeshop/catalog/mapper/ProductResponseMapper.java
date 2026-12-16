@@ -1,8 +1,10 @@
 package com.friendlyeshop.catalog.mapper;
 
 import com.friendlyeshop.catalog.config.CatalogProperties;
+import com.friendlyeshop.catalog.model.Category;
 import com.friendlyeshop.catalog.model.Product;
 import com.friendlyeshop.catalog.model.ProductImage;
+import com.friendlyeshop.catalog.model.dto.out.CategoryResponse;
 import com.friendlyeshop.catalog.model.dto.out.ProductImageResponse;
 import com.friendlyeshop.catalog.model.dto.out.ProductResponse;
 import com.friendlyeshop.catalog.model.dto.out.PublicationDetailResponse;
@@ -26,15 +28,15 @@ public class ProductResponseMapper {
     }
 
     public ProductResponse toResponse(Product product, List<ProductImage> images) {
-        return ProductResponse.from(product, toImageResponses(images));
+        return ProductResponse.from(product, toImageResponses(images), toCategoryResponse(product));
     }
 
     public PublicationResponse toPublication(Product product, List<ProductImage> images) {
-        return PublicationResponse.from(product, toImageResponses(images));
+        return PublicationResponse.from(product, toImageResponses(images), toCategoryResponse(product));
     }
 
     public PublicationDetailResponse toPublicationDetail(Product product, List<ProductImage> images) {
-        return PublicationDetailResponse.from(product, toImageResponses(images));
+        return PublicationDetailResponse.from(product, toImageResponses(images), toCategoryResponse(product));
     }
 
     public PublicationPageResponse toPublicationPage(List<Product> products,
@@ -44,6 +46,11 @@ public class ProductResponseMapper {
                         imagesByProductId.getOrDefault(product.getId(), List.of())))
                 .toList();
         return PublicationPageResponse.from(items, page, size, totalItems, totalPages);
+    }
+
+    private CategoryResponse toCategoryResponse(Product product) {
+        Category category = product.getCategory();
+        return category == null ? null : CategoryResponse.from(category);
     }
 
     private List<ProductImageResponse> toImageResponses(List<ProductImage> images) {

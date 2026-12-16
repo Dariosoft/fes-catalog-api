@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.friendlyeshop.catalog.model.dto.in.ProductDetails;
 import com.friendlyeshop.catalog.model.enums.Currency;
+import com.friendlyeshop.catalog.model.Category;
 import com.friendlyeshop.catalog.model.Product;
 import com.friendlyeshop.catalog.model.ProductImage;
 import com.friendlyeshop.catalog.model.StockReservation;
@@ -52,6 +53,9 @@ class ProductRepositoryIntegrationTest {
     private ProductImageRepository productImageRepository;
 
     @Autowired
+    private CategoryRepository categoryRepository;
+
+    @Autowired
     private StockReservationRepository stockReservationRepository;
 
     @Autowired
@@ -69,6 +73,44 @@ class ProductRepositoryIntegrationTest {
 
         assertThat(columns).contains("owner_account_id", "stage", "currency", "deleted_at", "version");
         assertThat(columns).doesNotContain("tenant_id");
+    }
+
+    @Test
+    void migrationCreatesCategoriesTableAndNullableCategoryColumn() {
+        List<Object[]> categoryColumns = entityManager.createNativeQuery("""
+                select column_name, is_nullable, character_maximum_length
+                from information_schema.columns
+                where table_name = 'categories'
+                """).getResultList();
+        Map<String, Object[]> byName = new HashMap<>();
+        categoryColumns.forEach(column -> byName.put((String) column[0], column));
+
+        assertThat(byName).containsKeys("id", "owner_account_id", "name", "created_at", "updated_at");
+        assertThat(byName.get("owner_account_id")[1]).isEqualTo("NO");
+        assertThat(((Number) byName.get("name")[2]).intValue()).isEqualTo(30);
+        assertThat(byName.get("name")[1]).isEqualTo("NO");
+
+        Object[] productCategory = (Object[]) entityManager.createNativeQuery("""
+                select data_type, is_nullable
+                from information_schema.columns
+                where table_name = 'products' and column_name = 'category_id'
+                """).getSingleResult();
+
+        assertThat(productCategory[0]).isEqualTo("uuid");
+        assertThat(productCategory[1]).isEqualTo("YES");
+    }
+
+    @Test
+    void existingProductsRemainWithoutCategoryAfterMigration() {
+        Product product = Product.openNew(UUID.randomUUID(),
+                new ProductDetails("Zapatillas", null, new BigDecimal("10.00"), Currency.ARS, null));
+        productRepository.saveAndFlush(product);
+
+        Object categoryId = entityManager.createNativeQuery("select category_id from products where id = :id")
+                .setParameter("id", product.getId())
+                .getSingleResult();
+
+        assertThat(categoryId).isNull();
     }
 
     @Test
@@ -532,6 +574,89 @@ class ProductRepositoryIntegrationTest {
                 values (:orderId, 'REJECTED', NOW())
                 """).setParameter("orderId", UUID.randomUUID()).executeUpdate())
                 .isInstanceOf(PersistenceException.class);
+    }
+
+    @SuppressWarnings("null")
+    @Test
+    void panelQueriesReturnProductsWithAndWithoutCategory() {
+        UUID owner = UUID.randomUUID();
+        Category category = categoryRepository.saveAndFlush(Category.create(owner, "Calzado"));
+        Product withCategory = Product.openNew(owner,
+                new ProductDetails("Con categoria", null, new BigDecimal("10.00"), Currency.ARS, 2));
+        withCategory.assignCategory(category);
+        Product withoutCategory = Product.openNew(owner,
+                new ProductDetails("Sin categoria", null, new BigDecimal("20.00"), Currency.ARS, 1));
+        productRepository.saveAllAndFlush(List.of(withCategory, withoutCategory));
+        entityManager.clear();
+
+        List<Product> panel = productRepository
+                .findByOwnerAccountIdAndDeletedAtIsNull(owner, Pageable.unpaged())
+                .getContent();
+
+        assertThat(panel).extracting(Product::getName)
+                .containsExactlyInAnyOrder("Con categoria", "Sin categoria");
+        Product loadedWithCategory = panel.stream()
+                .filter(product -> product.getName().equals("Con categoria"))
+                .findFirst()
+                .orElseThrow();
+        assertThat(loadedWithCategory.getCategory()).isNotNull();
+        assertThat(loadedWithCategory.getCategory().getId()).isEqualTo(category.getId());
+        assertThat(loadedWithCategory.getCategory().getName()).isEqualTo("Calzado");
+        Product loadedWithoutCategory = panel.stream()
+                .filter(product -> product.getName().equals("Sin categoria"))
+                .findFirst()
+                .orElseThrow();
+        assertThat(loadedWithoutCategory.getCategory()).isNull();
+
+        Product byId = productRepository
+                .findByIdAndOwnerAccountIdAndDeletedAtIsNull(withCategory.getId(), owner)
+                .orElseThrow();
+        assertThat(byId.getCategory()).isNotNull();
+        assertThat(byId.getCategory().getName()).isEqualTo("Calzado");
+    }
+
+    @SuppressWarnings("null")
+    @Test
+    void publicQueriesReturnProductsWithAndWithoutCategory() {
+        UUID owner = UUID.randomUUID();
+        Category category = categoryRepository.saveAndFlush(Category.create(owner, "Calzado"));
+        Product visibleWithCategory = publishedProduct(owner, "Con categoria", 3);
+        visibleWithCategory.assignCategory(category);
+        Product visibleWithoutCategory = publishedProduct(owner, "Sin categoria", 3);
+        Product draftWithCategory = Product.openNew(owner,
+                new ProductDetails("Borrador", null, new BigDecimal("10.00"), Currency.ARS, 3));
+        draftWithCategory.assignCategory(category);
+        productRepository.saveAllAndFlush(List.of(visibleWithCategory, visibleWithoutCategory, draftWithCategory));
+        entityManager.clear();
+
+        List<Product> published = productRepository
+                .findPublished(ProductStage.PUBLISHED, 0, Pageable.unpaged())
+                .getContent();
+
+        assertThat(published).extracting(Product::getName)
+                .containsExactlyInAnyOrder("Con categoria", "Sin categoria");
+        Product loadedWithCategory = published.stream()
+                .filter(product -> product.getName().equals("Con categoria"))
+                .findFirst()
+                .orElseThrow();
+        assertThat(loadedWithCategory.getCategory()).isNotNull();
+        assertThat(loadedWithCategory.getCategory().getId()).isEqualTo(category.getId());
+        assertThat(loadedWithCategory.getCategory().getName()).isEqualTo("Calzado");
+        Product loadedWithoutCategory = published.stream()
+                .filter(product -> product.getName().equals("Sin categoria"))
+                .findFirst()
+                .orElseThrow();
+        assertThat(loadedWithoutCategory.getCategory()).isNull();
+
+        Product publicDetailWithCategory = productRepository
+                .findPublicById(visibleWithCategory.getId(), ProductStage.PUBLISHED, 0)
+                .orElseThrow();
+        assertThat(publicDetailWithCategory.getCategory()).isNotNull();
+        assertThat(publicDetailWithCategory.getCategory().getName()).isEqualTo("Calzado");
+        Product publicDetailWithoutCategory = productRepository
+                .findPublicById(visibleWithoutCategory.getId(), ProductStage.PUBLISHED, 0)
+                .orElseThrow();
+        assertThat(publicDetailWithoutCategory.getCategory()).isNull();
     }
 
     @Test

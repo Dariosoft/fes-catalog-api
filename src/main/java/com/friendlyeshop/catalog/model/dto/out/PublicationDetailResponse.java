@@ -14,8 +14,10 @@ public record PublicationDetailResponse(
         Integer stock,
         String description,
         UUID sellerAccountId,
-        List<ProductImageResponse> images) {
-    public static PublicationDetailResponse from(Product product, List<ProductImageResponse> images) {
+        List<ProductImageResponse> images,
+        CategoryResponse category) {
+    public static PublicationDetailResponse from(Product product, List<ProductImageResponse> images,
+            CategoryResponse category) {
         return new PublicationDetailResponse(
                 product.getId(),
                 product.getName(),
@@ -24,6 +26,7 @@ public record PublicationDetailResponse(
                 product.getStock(),
                 product.getDescription(),
                 product.getOwnerAccountId(),
-                images);
+                images,
+                category);
     }
 }

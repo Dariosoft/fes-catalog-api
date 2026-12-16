@@ -16,5 +16,7 @@ public record ProductRequest(
         @NotNull @DecimalMin("0") BigDecimal price,
         @NotNull Currency currency,
         @Min(0) Integer stock,
-        List<MultipartFile> images) {
+        List<MultipartFile> images,
+        String categoryId,
+        String categoryName) {
 }

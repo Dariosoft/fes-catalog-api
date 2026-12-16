@@ -199,6 +199,24 @@ class ProductTest {
     }
 
     @Test
+    void assignsReplacesAndClearsCategory() {
+        Product product = Product.openNew(OWNER, new ProductDetails("Zapatillas", null, PRICE, Currency.ARS, 3));
+        Category first = Category.create(OWNER, "Zapatillas");
+        Category second = Category.create(OWNER, "Calzado");
+
+        assertThat(product.getCategory()).isNull();
+
+        product.assignCategory(first);
+        assertThat(product.getCategory()).isSameAs(first);
+
+        product.assignCategory(second);
+        assertThat(product.getCategory()).isSameAs(second);
+
+        product.assignCategory(null);
+        assertThat(product.getCategory()).isNull();
+    }
+
+    @Test
     void reservingReducesStock() {
         Product product = Product.openNew(OWNER, new ProductDetails("Zapatillas", null, PRICE, Currency.ARS, 5));
 

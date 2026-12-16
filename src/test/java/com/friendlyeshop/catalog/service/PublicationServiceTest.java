@@ -16,6 +16,7 @@ import com.friendlyeshop.catalog.config.CatalogProperties;
 import com.friendlyeshop.catalog.exception.InvalidProductException;
 import com.friendlyeshop.catalog.exception.ProductNotFoundException;
 import com.friendlyeshop.catalog.mapper.ProductResponseMapper;
+import com.friendlyeshop.catalog.model.Category;
 import com.friendlyeshop.catalog.model.Product;
 import com.friendlyeshop.catalog.model.ProductImage;
 import com.friendlyeshop.catalog.model.dto.request.PublicationRequest;
@@ -565,6 +566,26 @@ class PublicationServiceTest {
                 .isInstanceOf(ProductNotFoundException.class)
                 .hasMessage("La publicación no existe");
         verifyNoInteractions(productImageRepository);
+    }
+
+    @Test
+    void returnsCategoryInVisiblePublicationDetailAndReflectsRenames() {
+        Product product = publishedProduct("Café molido");
+        Category category = Category.create(product.getOwnerAccountId(), "Bebidas");
+        product.assignCategory(category);
+        when(productRepository.findPublicById(product.getId(), ProductStage.PUBLISHED, 0))
+                .thenReturn(Optional.of(product));
+        when(productImageRepository.findByProductId(product.getId())).thenReturn(List.of());
+
+        PublicationDetailResponse beforeRename = service.detail(product.getId());
+        category.rename("Despensa");
+        PublicationDetailResponse afterRename = service.detail(product.getId());
+
+        assertThat(beforeRename.category()).isNotNull();
+        assertThat(beforeRename.category().id()).isEqualTo(category.getId());
+        assertThat(beforeRename.category().name()).isEqualTo("Bebidas");
+        assertThat(afterRename.category().name()).isEqualTo("Despensa");
+        verify(productRepository, never()).save(any(Product.class));
     }
 
     @Test

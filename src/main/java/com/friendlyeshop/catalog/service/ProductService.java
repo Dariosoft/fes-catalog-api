@@ -4,6 +4,7 @@ import com.friendlyeshop.catalog.client.storage.ImageStorage;
 import com.friendlyeshop.catalog.client.storage.StoredImage;
 import com.friendlyeshop.catalog.exception.InvalidProductException;
 import com.friendlyeshop.catalog.mapper.ProductResponseMapper;
+import com.friendlyeshop.catalog.model.Category;
 import com.friendlyeshop.catalog.model.Product;
 import com.friendlyeshop.catalog.model.ProductImage;
 import com.friendlyeshop.catalog.model.dto.in.ProductDetails;
@@ -34,19 +35,27 @@ public class ProductService {
 
     private final ProductLookup productLookup;
 
+    private final CategoryService categoryService;
+
     public ProductService(ProductRepository productRepository, ProductImageRepository productImageRepository,
-            ImageStorage imageStorage, ProductResponseMapper responseMapper, ProductLookup productLookup) {
+            ImageStorage imageStorage, ProductResponseMapper responseMapper, ProductLookup productLookup,
+            CategoryService categoryService) {
         this.productRepository = productRepository;
         this.productImageRepository = productImageRepository;
         this.imageStorage = imageStorage;
         this.responseMapper = responseMapper;
         this.productLookup = productLookup;
+        this.categoryService = categoryService;
     }
 
     @Transactional
     public ProductResponse create(UUID ownerAccountId, ProductRequest request) {
         validateRequest(request);
+        validateCategoryOwnership(ownerAccountId, request);
+        Category category = categoryService.resolveForProduct(
+                ownerAccountId, request.categoryId(), request.categoryName());
         Product product = Product.openNew(ownerAccountId, ProductDetails.from(request));
+        product.assignCategory(category);
         productRepository.save(product);
         List<ProductImage> images = storeImages(product.getId(), request.images());
         return responseMapper.toResponse(product, images);
@@ -67,8 +76,12 @@ public class ProductService {
     @Transactional
     public ProductResponse update(UUID ownerAccountId, UUID id, ProductRequest request) {
         validateRequest(request);
+        validateCategoryOwnership(ownerAccountId, request);
         Product product = productLookup.findOwned(ownerAccountId, id);
+        Category category = categoryService.resolveForProduct(
+                ownerAccountId, request.categoryId(), request.categoryName());
         product.update(ProductDetails.from(request));
+        product.assignCategory(category);
         List<ProductImage> images = new ArrayList<>(productImageRepository.findByProductId(product.getId()));
         images.addAll(storeImages(product.getId(), request.images()));
         return responseMapper.toResponse(product, images);
@@ -93,6 +106,20 @@ public class ProductService {
         if (request.stock() != null && request.stock() < 0) {
             throw new InvalidProductException("El stock del producto no puede ser negativo");
         }
+    }
+
+    private void validateCategoryOwnership(UUID ownerAccountId, ProductRequest request) {
+        if (ownerAccountId == null && hasCategoryData(request)) {
+            throw new InvalidProductException("El producto debe tener un dueño para tener una categoría");
+        }
+    }
+
+    private boolean hasCategoryData(ProductRequest request) {
+        return hasText(request.categoryId()) || hasText(request.categoryName());
+    }
+
+    private boolean hasText(String value) {
+        return value != null && !value.isBlank();
     }
 
     private List<ProductImage> storeImages(UUID productId, List<MultipartFile> files) {
