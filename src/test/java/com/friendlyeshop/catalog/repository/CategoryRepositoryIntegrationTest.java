@@ -45,17 +45,18 @@ class CategoryRepositoryIntegrationTest {
     private EntityManager entityManager;
 
     @Test
-    void persistsAndListsCategoriesByOwnerOrderedByName() {
+    void persistsAndListsCategoriesByOwnerOrderedBySortOrderThenName() {
         UUID owner = UUID.randomUUID();
         categoryRepository.saveAllAndFlush(List.of(
-                Category.create(owner, "Zapatillas"),
-                Category.create(owner, "Accesorios"),
-                Category.create(UUID.randomUUID(), "Otros")));
+                Category.create(owner, "Zapatillas", 2),
+                Category.create(owner, "Accesorios", 1),
+                Category.create(owner, "Otros", 2),
+                Category.create(UUID.randomUUID(), "Ajeno", 1)));
         entityManager.clear();
 
-        List<Category> categories = categoryRepository.findByOwnerAccountIdOrderByNameAsc(owner);
+        List<Category> categories = categoryRepository.findByOwnerAccountIdOrderBySortOrderAscNameAsc(owner);
 
-        assertThat(categories).extracting(Category::getName).containsExactly("Accesorios", "Zapatillas");
+        assertThat(categories).extracting(Category::getName).containsExactly("Accesorios", "Otros", "Zapatillas");
         assertThat(categories).allSatisfy(category -> {
             assertThat(category.getId()).isNotNull();
             assertThat(category.getCreatedAt()).isNotNull();

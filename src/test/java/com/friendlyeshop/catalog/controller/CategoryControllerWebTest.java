@@ -43,7 +43,7 @@ class CategoryControllerWebTest {
     void listsCategoriesForAccount() throws Exception {
         UUID owner = UUID.randomUUID();
         UUID id = UUID.randomUUID();
-        when(categoryService.list(owner)).thenReturn(List.of(new CategoryResponse(id, "Zapatillas")));
+        when(categoryService.list(owner)).thenReturn(List.of(new CategoryResponse(id, "Zapatillas", 1)));
 
         mockMvc.perform(get("/catalog/categories").param("ownerAccountId", owner.toString()))
                 .andExpect(status().isOk())
@@ -66,7 +66,7 @@ class CategoryControllerWebTest {
         UUID owner = UUID.randomUUID();
         UUID id = UUID.randomUUID();
         when(categoryService.create(eq(owner), any(CategoryRequest.class)))
-                .thenReturn(new CategoryResponse(id, "Zapatillas"));
+                .thenReturn(new CategoryResponse(id, "Zapatillas", 1));
 
         mockMvc.perform(post("/catalog/categories")
                         .param("ownerAccountId", owner.toString())
@@ -86,7 +86,7 @@ class CategoryControllerWebTest {
         UUID owner = UUID.randomUUID();
         UUID id = UUID.randomUUID();
         when(categoryService.rename(owner, id, new CategoryRequest("Calzado")))
-                .thenReturn(new CategoryResponse(id, "Calzado"));
+                .thenReturn(new CategoryResponse(id, "Calzado", 1));
 
         mockMvc.perform(put("/catalog/categories/{id}", id)
                         .param("ownerAccountId", owner.toString())
@@ -97,6 +97,29 @@ class CategoryControllerWebTest {
                 .andExpect(jsonPath("$.name").value("Calzado"));
 
         verify(categoryService).rename(owner, id, new CategoryRequest("Calzado"));
+    }
+
+    @Test
+    void savesCategoryOrder() throws Exception {
+        UUID owner = UUID.randomUUID();
+        UUID firstId = UUID.randomUUID();
+        UUID secondId = UUID.randomUUID();
+        when(categoryService.saveOrder(eq(owner), any()))
+                .thenReturn(List.of(new CategoryResponse(secondId, "Ofertas", 1),
+                        new CategoryResponse(firstId, "Calzado", 2)));
+
+        mockMvc.perform(put("/catalog/categories/order")
+                        .param("ownerAccountId", owner.toString())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("[{\"id\":\"" + secondId + "\",\"name\":\"Ofertas\",\"order\":1},"
+                                + "{\"id\":\"" + firstId + "\",\"name\":\"Calzado\",\"order\":2}]"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].id").value(secondId.toString()))
+                .andExpect(jsonPath("$[0].name").value("Ofertas"))
+                .andExpect(jsonPath("$[0].order").value(1))
+                .andExpect(jsonPath("$[1].order").value(2));
+
+        verify(categoryService).saveOrder(eq(owner), any());
     }
 
     @Test

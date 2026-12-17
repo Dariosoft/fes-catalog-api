@@ -64,7 +64,7 @@ class ProductControllerWebTest {
         ProductResponse withCategory = new ProductResponse(product.id(), product.ownerAccountId(),
                 product.name(), product.description(), product.price(), product.currency(), product.stock(),
                 product.stage(), product.images(), product.createdAt(), product.updatedAt(),
-                new CategoryResponse(categoryId, "Calzado"));
+                new CategoryResponse(categoryId, "Calzado", 1));
         when(productService.list(owner, null)).thenReturn(List.of(withCategory));
 
         mockMvc.perform(get("/catalog/products").param("ownerAccountId", owner.toString()))

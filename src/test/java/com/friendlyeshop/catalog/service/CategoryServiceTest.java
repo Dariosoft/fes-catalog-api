@@ -13,6 +13,7 @@ import com.friendlyeshop.catalog.exception.CategoryNotFoundException;
 import com.friendlyeshop.catalog.exception.InvalidCategoryException;
 import com.friendlyeshop.catalog.model.Category;
 import com.friendlyeshop.catalog.model.dto.out.CategoryResponse;
+import com.friendlyeshop.catalog.model.dto.request.CategoryOrderItemRequest;
 import com.friendlyeshop.catalog.model.dto.request.CategoryRequest;
 import com.friendlyeshop.catalog.repository.CategoryRepository;
 import com.friendlyeshop.catalog.repository.ProductRepository;
@@ -47,17 +48,18 @@ class CategoryServiceTest {
     @Test
     void listsEmptyAccountCategories() {
         UUID owner = UUID.randomUUID();
-        when(categoryRepository.findByOwnerAccountIdOrderByNameAsc(owner)).thenReturn(List.of());
+        when(categoryRepository.findByOwnerAccountIdOrderBySortOrderAscNameAsc(owner)).thenReturn(List.of());
 
         assertThat(service.list(owner)).isEmpty();
     }
 
     @Test
-    void listsCategoriesMappedToResponse() {
+    void listsCategoriesMappedToResponseInRepositoryOrder() {
         UUID owner = UUID.randomUUID();
-        Category first = Category.create(owner, "Accesorios");
-        Category second = Category.create(owner, "Zapatillas");
-        when(categoryRepository.findByOwnerAccountIdOrderByNameAsc(owner)).thenReturn(List.of(first, second));
+        Category first = Category.create(owner, "Accesorios", 1);
+        Category second = Category.create(owner, "Zapatillas", 2);
+        when(categoryRepository.findByOwnerAccountIdOrderBySortOrderAscNameAsc(owner))
+                .thenReturn(List.of(first, second));
 
         List<CategoryResponse> responses = service.list(owner);
 
@@ -65,6 +67,8 @@ class CategoryServiceTest {
                 .containsExactly(first.getId(), second.getId());
         assertThat(responses).extracting(CategoryResponse::name)
                 .containsExactly("Accesorios", "Zapatillas");
+        assertThat(responses).extracting(CategoryResponse::order)
+                .containsExactly(1, 2);
     }
 
     @Test
@@ -78,6 +82,7 @@ class CategoryServiceTest {
 
         assertThat(response.id()).isNotNull();
         assertThat(response.name()).isEqualTo("Zapatillas");
+        assertThat(response.order()).isEqualTo(1);
         verify(categoryRepository).save(any(Category.class));
     }
 
@@ -335,5 +340,82 @@ class CategoryServiceTest {
                 .isInstanceOf(InvalidCategoryException.class)
                 .hasMessage("El nombre de la categoría no puede superar los 30 caracteres");
         verifyNoInteractions(categoryRepository);
+    }
+
+    @Test
+    void assignsNextSortOrderWhenCreatingNewCategory() {
+        UUID owner = UUID.randomUUID();
+        Category existing = Category.create(owner, "Accesorios", 4);
+        when(categoryRepository.findByOwnerAccountIdAndNameIgnoreCase(owner, "Zapatillas"))
+                .thenReturn(Optional.empty());
+        when(categoryRepository.findByOwnerAccountIdOrderBySortOrderAscNameAsc(owner))
+                .thenReturn(List.of(existing));
+        when(categoryRepository.save(any(Category.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        CategoryResponse response = service.create(owner, new CategoryRequest("Zapatillas"));
+
+        assertThat(response.order()).isEqualTo(5);
+    }
+
+    @Test
+    void savesOrderAndNamesForEveryOwnedCategory() {
+        UUID owner = UUID.randomUUID();
+        Category first = Category.create(owner, "Zapatillas", 1);
+        Category second = Category.create(owner, "Accesorios", 2);
+        when(categoryRepository.findByOwnerAccountIdOrderBySortOrderAscNameAsc(owner))
+                .thenReturn(List.of(first, second));
+
+        List<CategoryResponse> responses = service.saveOrder(owner, List.of(
+                new CategoryOrderItemRequest(second.getId(), "Ofertas", 1),
+                new CategoryOrderItemRequest(first.getId(), "Calzado", 2)));
+
+        assertThat(responses).extracting(CategoryResponse::id)
+                .containsExactly(second.getId(), first.getId());
+        assertThat(responses).extracting(CategoryResponse::name)
+                .containsExactly("Ofertas", "Calzado");
+        assertThat(responses).extracting(CategoryResponse::order)
+                .containsExactly(1, 2);
+        verify(categoryRepository).saveAll(List.of(second, first));
+    }
+
+    @Test
+    void createsNewCategoriesAndDeletesOmittedOnesWhenSaving() {
+        UUID owner = UUID.randomUUID();
+        Category removed = Category.create(owner, "Accesorios", 1);
+        Category kept = Category.create(owner, "Zapatillas", 2);
+        when(categoryRepository.findByOwnerAccountIdOrderBySortOrderAscNameAsc(owner))
+                .thenReturn(List.of(removed, kept));
+        when(categoryRepository.saveAll(any())).thenAnswer(invocation -> invocation.getArgument(0));
+
+        List<CategoryResponse> responses = service.saveOrder(owner, List.of(
+                new CategoryOrderItemRequest(kept.getId(), "Calzado", 1),
+                new CategoryOrderItemRequest(null, "Ofertas", 2)));
+
+        assertThat(responses).extracting(CategoryResponse::name)
+                .containsExactly("Calzado", "Ofertas");
+        assertThat(responses).extracting(CategoryResponse::order)
+                .containsExactly(1, 2);
+        verify(productRepository).clearCategory(removed.getId());
+        verify(categoryRepository).delete(removed);
+        verify(categoryRepository).saveAll(any());
+    }
+
+    @Test
+    void rejectsOrderWithDuplicateNamesOrForeignCategory() {
+        UUID owner = UUID.randomUUID();
+        Category first = Category.create(owner, "Zapatillas", 1);
+        Category second = Category.create(owner, "Accesorios", 2);
+        when(categoryRepository.findByOwnerAccountIdOrderBySortOrderAscNameAsc(owner))
+                .thenReturn(List.of(first, second));
+
+        assertThatThrownBy(() -> service.saveOrder(owner, List.of(
+                new CategoryOrderItemRequest(first.getId(), "Ofertas", 1),
+                new CategoryOrderItemRequest(second.getId(), "ofertas", 2))))
+                .isInstanceOf(CategoryConflictException.class)
+                .hasMessage("Ya existe una categoría con ese nombre");
+        assertThatThrownBy(() -> service.saveOrder(owner, List.of(
+                new CategoryOrderItemRequest(UUID.randomUUID(), "Ofertas", 1))))
+                .isInstanceOf(CategoryNotFoundException.class)
+                .hasMessage("La categoría no existe para la cuenta");
     }
 }

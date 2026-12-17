@@ -74,7 +74,7 @@ class PublicationControllerWebTest {
     void listsPublicationsWithCategoryKeepingOtherFields() throws Exception {
         UUID categoryId = UUID.randomUUID();
         PublicationResponse item = new PublicationResponse(UUID.randomUUID(), "Café molido",
-                new BigDecimal("1234.50"), Currency.ARS, 7, List.of(), new CategoryResponse(categoryId, "Bebidas"));
+                new BigDecimal("1234.50"), Currency.ARS, 7, List.of(), new CategoryResponse(categoryId, "Bebidas", 1));
         when(publicationService.list(null, null, null, null))
                 .thenReturn(new PublicationPageResponse(List.of(item), 1, 24, 1, 1));
 
@@ -236,7 +236,7 @@ class PublicationControllerWebTest {
         UUID categoryId = UUID.randomUUID();
         PublicationDetailResponse detail = new PublicationDetailResponse(id, "Café molido",
                 new BigDecimal("1234.50"), Currency.ARS, 7, "Café de tueste medio", seller, List.of(),
-                new CategoryResponse(categoryId, "Bebidas"));
+                new CategoryResponse(categoryId, "Bebidas", 1));
         when(publicationService.detail(id)).thenReturn(detail);
 
         mockMvc.perform(get("/catalog/publication/{id}", id))

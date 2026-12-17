@@ -8,7 +8,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 
 public interface CategoryRepository extends JpaRepository<Category, UUID> {
 
-    List<Category> findByOwnerAccountIdOrderByNameAsc(UUID ownerAccountId);
+    List<Category> findByOwnerAccountIdOrderBySortOrderAscNameAsc(UUID ownerAccountId);
 
     Optional<Category> findByIdAndOwnerAccountId(UUID id, UUID ownerAccountId);
 

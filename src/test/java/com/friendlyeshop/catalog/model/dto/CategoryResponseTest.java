@@ -13,18 +13,19 @@ class CategoryResponseTest {
     private static final UUID OWNER = UUID.randomUUID();
 
     @Test
-    void mapsCategoryToIdAndName() {
-        Category category = Category.create(OWNER, "Zapatillas");
+    void mapsCategoryToIdNameAndOrder() {
+        Category category = Category.create(OWNER, "Zapatillas", 4);
 
         CategoryResponse response = CategoryResponse.from(category);
 
         assertThat(response.id()).isEqualTo(category.getId());
         assertThat(response.name()).isEqualTo("Zapatillas");
+        assertThat(response.order()).isEqualTo(4);
     }
 
     @Test
     void exposesOnlyIdAndNameFields() {
         assertThat(Arrays.stream(CategoryResponse.class.getRecordComponents()).map(component -> component.getName()))
-                .containsExactly("id", "name");
+                .containsExactly("id", "name", "order");
     }
 }

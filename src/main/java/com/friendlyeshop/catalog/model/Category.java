@@ -25,6 +25,9 @@ public class Category {
     @Column(name = "name", nullable = false, length = 30)
     private String name;
 
+    @Column(name = "sort_order", nullable = false)
+    private int sortOrder;
+
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 
@@ -35,15 +38,24 @@ public class Category {
     }
 
     public static Category create(UUID ownerAccountId, String name) {
+        return create(ownerAccountId, name, 1);
+    }
+
+    public static Category create(UUID ownerAccountId, String name, int sortOrder) {
         Category category = new Category();
         category.id = UUID.randomUUID();
         category.ownerAccountId = ownerAccountId;
         category.name = name;
+        category.sortOrder = sortOrder;
         return category;
     }
 
     public void rename(String name) {
         this.name = name;
+    }
+
+    public void changeSortOrder(int sortOrder) {
+        this.sortOrder = sortOrder;
     }
 
     public boolean belongsTo(UUID accountId) {

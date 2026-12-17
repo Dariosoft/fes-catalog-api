@@ -11,12 +11,24 @@ class CategoryTest {
     private static final UUID OWNER = UUID.randomUUID();
 
     @Test
-    void createsCategoryWithGeneratedIdOwnerAndName() {
+    void createsCategoryWithGeneratedIdOwnerNameAndDefaultOrder() {
         Category category = Category.create(OWNER, "Zapatillas");
 
         assertThat(category.getId()).isNotNull();
         assertThat(category.getOwnerAccountId()).isEqualTo(OWNER);
         assertThat(category.getName()).isEqualTo("Zapatillas");
+        assertThat(category.getSortOrder()).isEqualTo(1);
+    }
+
+    @Test
+    void createsCategoryWithExplicitOrderAndChangesIt() {
+        Category category = Category.create(OWNER, "Zapatillas", 3);
+
+        assertThat(category.getSortOrder()).isEqualTo(3);
+
+        category.changeSortOrder(5);
+
+        assertThat(category.getSortOrder()).isEqualTo(5);
     }
 
     @Test

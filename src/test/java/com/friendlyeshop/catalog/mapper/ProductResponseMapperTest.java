@@ -229,7 +229,7 @@ class ProductResponseMapperTest {
         assertThat(page.totalItems()).isEqualTo(2);
         assertThat(page.totalPages()).isEqualTo(1);
         assertThat(page.items().get(0).category()).isEqualTo(
-                new CategoryResponse(withCategory.getCategory().getId(), "Calzado"));
+                new CategoryResponse(withCategory.getCategory().getId(), "Calzado", 1));
         assertThat(page.items().get(1).category()).isNull();
     }
 }

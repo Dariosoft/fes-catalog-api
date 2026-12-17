@@ -1,5 +1,6 @@
 package com.friendlyeshop.catalog.controller;
 
+import com.friendlyeshop.catalog.model.dto.request.CategoryOrderItemRequest;
 import com.friendlyeshop.catalog.model.dto.request.CategoryRequest;
 import com.friendlyeshop.catalog.model.dto.out.CategoryResponse;
 import com.friendlyeshop.catalog.service.CategoryService;
@@ -38,6 +39,13 @@ public class CategoryController {
             @RequestParam UUID ownerAccountId,
             @RequestBody CategoryRequest request) {
         return categoryService.create(ownerAccountId, request);
+    }
+
+    @PutMapping("/order")
+    public List<CategoryResponse> saveOrder(
+            @RequestParam UUID ownerAccountId,
+            @RequestBody List<CategoryOrderItemRequest> request) {
+        return categoryService.saveOrder(ownerAccountId, request);
     }
 
     @PutMapping("/{id}")
