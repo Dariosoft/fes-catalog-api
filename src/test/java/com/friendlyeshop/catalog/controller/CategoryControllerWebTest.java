@@ -43,12 +43,15 @@ class CategoryControllerWebTest {
     void listsCategoriesForAccount() throws Exception {
         UUID owner = UUID.randomUUID();
         UUID id = UUID.randomUUID();
-        when(categoryService.list(owner)).thenReturn(List.of(new CategoryResponse(id, "Zapatillas", 1)));
+        when(categoryService.list(owner)).thenReturn(
+                List.of(new CategoryResponse(id, "Zapatillas", 1, "#ffffff", "#123456")));
 
         mockMvc.perform(get("/catalog/categories").param("ownerAccountId", owner.toString()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].id").value(id.toString()))
-                .andExpect(jsonPath("$[0].name").value("Zapatillas"));
+                .andExpect(jsonPath("$[0].name").value("Zapatillas"))
+                .andExpect(jsonPath("$[0].backgroundColor").value("#ffffff"))
+                .andExpect(jsonPath("$[0].borderColor").value("#123456"));
     }
 
     @Test
@@ -111,8 +114,11 @@ class CategoryControllerWebTest {
         mockMvc.perform(put("/catalog/categories/order")
                         .param("ownerAccountId", owner.toString())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("[{\"id\":\"" + secondId + "\",\"name\":\"Ofertas\",\"order\":1},"
-                                + "{\"id\":\"" + firstId + "\",\"name\":\"Calzado\",\"order\":2}]"))
+                        .content("[{\"id\":\"" + secondId
+                                + "\",\"name\":\"Ofertas\",\"order\":1,"
+                                + "\"backgroundColor\":\"#ffffff\",\"borderColor\":\"#123456\"},"
+                                + "{\"id\":\"" + firstId
+                                + "\",\"name\":\"Calzado\",\"order\":2}]"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].id").value(secondId.toString()))
                 .andExpect(jsonPath("$[0].name").value("Ofertas"))

@@ -28,6 +28,12 @@ public class Category {
     @Column(name = "sort_order", nullable = false)
     private int sortOrder;
 
+    @Column(name = "background_color", length = 7)
+    private String backgroundColor;
+
+    @Column(name = "border_color", length = 7)
+    private String borderColor;
+
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 
@@ -56,6 +62,15 @@ public class Category {
 
     public void changeSortOrder(int sortOrder) {
         this.sortOrder = sortOrder;
+    }
+
+    public void updateColors(String backgroundColor, String borderColor) {
+        if (backgroundColor != null) {
+            this.backgroundColor = backgroundColor;
+        }
+        if (borderColor != null) {
+            this.borderColor = borderColor;
+        }
     }
 
     public boolean belongsTo(UUID accountId) {

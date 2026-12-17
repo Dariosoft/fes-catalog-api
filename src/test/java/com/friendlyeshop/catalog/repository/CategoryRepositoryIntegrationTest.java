@@ -65,6 +65,20 @@ class CategoryRepositoryIntegrationTest {
     }
 
     @Test
+    void persistsCategoryColors() {
+        UUID owner = UUID.randomUUID();
+        Category category = Category.create(owner, "Zapatillas", 1);
+        category.updateColors("#ffffff", "#123456");
+
+        Category saved = categoryRepository.saveAndFlush(category);
+        entityManager.clear();
+
+        Category reloaded = categoryRepository.findById(saved.getId()).orElseThrow();
+        assertThat(reloaded.getBackgroundColor()).isEqualTo("#ffffff");
+        assertThat(reloaded.getBorderColor()).isEqualTo("#123456");
+    }
+
+    @Test
     void findsCategoryByIdScopedToOwner() {
         UUID owner = UUID.randomUUID();
         Category category = categoryRepository.saveAndFlush(Category.create(owner, "Zapatillas"));

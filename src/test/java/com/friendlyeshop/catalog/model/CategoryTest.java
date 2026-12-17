@@ -32,6 +32,21 @@ class CategoryTest {
     }
 
     @Test
+    void updatesColorsWhenProvided() {
+        Category category = Category.create(OWNER, "Zapatillas");
+
+        category.updateColors("#ffffff", "#d9d3cd");
+
+        assertThat(category.getBackgroundColor()).isEqualTo("#ffffff");
+        assertThat(category.getBorderColor()).isEqualTo("#d9d3cd");
+
+        category.updateColors(null, "#123456");
+
+        assertThat(category.getBackgroundColor()).isEqualTo("#ffffff");
+        assertThat(category.getBorderColor()).isEqualTo("#123456");
+    }
+
+    @Test
     void renamesCategoryKeepingIdentityAndOwner() {
         Category category = Category.create(OWNER, "Zapatillas");
 

@@ -358,7 +358,7 @@ class CategoryServiceTest {
     }
 
     @Test
-    void savesOrderAndNamesForEveryOwnedCategory() {
+    void savesOrderNamesAndColorsForEveryOwnedCategory() {
         UUID owner = UUID.randomUUID();
         Category first = Category.create(owner, "Zapatillas", 1);
         Category second = Category.create(owner, "Accesorios", 2);
@@ -366,8 +366,8 @@ class CategoryServiceTest {
                 .thenReturn(List.of(first, second));
 
         List<CategoryResponse> responses = service.saveOrder(owner, List.of(
-                new CategoryOrderItemRequest(second.getId(), "Ofertas", 1),
-                new CategoryOrderItemRequest(first.getId(), "Calzado", 2)));
+                new CategoryOrderItemRequest(second.getId(), "Ofertas", 1, "#FFFFFF", "#123456"),
+                new CategoryOrderItemRequest(first.getId(), "Calzado", 2, "#f8f6f3", "#abcdef")));
 
         assertThat(responses).extracting(CategoryResponse::id)
                 .containsExactly(second.getId(), first.getId());
@@ -375,7 +375,29 @@ class CategoryServiceTest {
                 .containsExactly("Ofertas", "Calzado");
         assertThat(responses).extracting(CategoryResponse::order)
                 .containsExactly(1, 2);
+        assertThat(responses).extracting(CategoryResponse::backgroundColor)
+                .containsExactly("#ffffff", "#f8f6f3");
+        assertThat(responses).extracting(CategoryResponse::borderColor)
+                .containsExactly("#123456", "#abcdef");
         verify(categoryRepository).saveAll(List.of(second, first));
+    }
+
+    @Test
+    void rejectsInvalidCategoryColors() {
+        UUID owner = UUID.randomUUID();
+        Category category = Category.create(owner, "Zapatillas", 1);
+        when(categoryRepository.findByOwnerAccountIdOrderBySortOrderAscNameAsc(owner))
+                .thenReturn(List.of(category));
+
+        assertThatThrownBy(() -> service.saveOrder(owner, List.of(
+                new CategoryOrderItemRequest(category.getId(), "Zapatillas", 1, "white", null))))
+                .isInstanceOf(InvalidCategoryException.class)
+                .hasMessage("El color de fondo de la categoría es inválido");
+        assertThatThrownBy(() -> service.saveOrder(owner, List.of(
+                new CategoryOrderItemRequest(category.getId(), "Zapatillas", 1, null, "#12"))))
+                .isInstanceOf(InvalidCategoryException.class)
+                .hasMessage("El color del marco de la categoría es inválido");
+        verify(categoryRepository, never()).saveAll(any());
     }
 
     @Test

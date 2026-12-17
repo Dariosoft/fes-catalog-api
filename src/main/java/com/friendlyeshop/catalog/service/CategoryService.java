@@ -27,6 +27,8 @@ public class CategoryService {
 
     private static final int MAX_NAME_LENGTH = 30;
 
+    private static final String HEX_COLOR_PATTERN = "^#[0-9a-fA-F]{6}$";
+
     private final CategoryRepository categoryRepository;
 
     private final ProductRepository productRepository;
@@ -110,6 +112,11 @@ public class CategoryService {
             } else {
                 category = Category.create(ownerAccountId, name, item.order());
             }
+            category.updateColors(
+                    normalizeAndValidateColor(
+                            item.backgroundColor(), "El color de fondo de la categoría es inválido"),
+                    normalizeAndValidateColor(
+                            item.borderColor(), "El color del marco de la categoría es inválido"));
             upserted.add(category);
         }
         List<Category> removed = owned.stream()
@@ -161,5 +168,16 @@ public class CategoryService {
             throw new InvalidCategoryException("El nombre de la categoría no puede superar los 30 caracteres");
         }
         return trimmedName;
+    }
+
+    private String normalizeAndValidateColor(String rawColor, String message) {
+        if (rawColor == null || rawColor.isBlank()) {
+            return null;
+        }
+        String trimmedColor = rawColor.trim();
+        if (!trimmedColor.matches(HEX_COLOR_PATTERN)) {
+            throw new InvalidCategoryException(message);
+        }
+        return trimmedColor.toLowerCase(Locale.ROOT);
     }
 }
