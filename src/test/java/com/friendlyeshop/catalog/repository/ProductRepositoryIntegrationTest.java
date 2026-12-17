@@ -312,14 +312,13 @@ class ProductRepositoryIntegrationTest {
         setCreatedAt(newest, base.plusSeconds(20));
         entityManager.clear();
 
-        Sort sort = Sort.by(Sort.Order.desc("createdAt"), Sort.Order.asc("id"));
         List<Product> firstPage = productRepository
                 .findPublishedBySellerAndName(ProductStage.PUBLISHED, 0, seller, "camiseta",
-                        PageRequest.of(0, 2, sort))
+                        PageRequest.of(0, 2))
                 .getContent();
         List<Product> secondPage = productRepository
                 .findPublishedBySellerAndName(ProductStage.PUBLISHED, 0, seller, "camiseta",
-                        PageRequest.of(1, 2, sort))
+                        PageRequest.of(1, 2))
                 .getContent();
 
         List<Object> expectedOrder = entityManager.createNativeQuery("""
@@ -336,6 +335,45 @@ class ProductRepositoryIntegrationTest {
         assertThat(pagedOrder).containsExactlyElementsOf(expectedOrder.stream().map(Object::toString).toList());
         assertThat(firstPage).extracting(Product::getName).first().isEqualTo("Camiseta nueva");
         assertThat(secondPage).extracting(Product::getName).last().isEqualTo("Camiseta vieja");
+    }
+
+    @Test
+    void findPublishedBySellerOrdersByCategoryOrderAcrossPagesWithUncategorizedLast() {
+        UUID seller = UUID.randomUUID();
+        Category zapatillas = categoryRepository.saveAndFlush(Category.create(seller, "Zapatillas", 1));
+        Category accesorios = categoryRepository.saveAndFlush(Category.create(seller, "Accesorios", 2));
+        Product zapatillaOld = publishedProduct(seller, "Zapatilla vieja", 1);
+        zapatillaOld.assignCategory(zapatillas);
+        Product zapatillaNew = publishedProduct(seller, "Zapatilla nueva", 1);
+        zapatillaNew.assignCategory(zapatillas);
+        Product accesorioOld = publishedProduct(seller, "Accesorio viejo", 1);
+        accesorioOld.assignCategory(accesorios);
+        Product accesorioNew = publishedProduct(seller, "Accesorio nuevo", 1);
+        accesorioNew.assignCategory(accesorios);
+        Product sinCategoriaOld = publishedProduct(seller, "Sin categoria viejo", 1);
+        Product sinCategoriaNew = publishedProduct(seller, "Sin categoria nuevo", 1);
+        productRepository.saveAllAndFlush(List.of(zapatillaOld, zapatillaNew, accesorioOld, accesorioNew,
+                sinCategoriaOld, sinCategoriaNew));
+        Instant base = Instant.parse("2026-01-01T00:00:00Z");
+        setCreatedAt(zapatillaOld, base);
+        setCreatedAt(zapatillaNew, base.plusSeconds(10));
+        setCreatedAt(accesorioOld, base);
+        setCreatedAt(accesorioNew, base.plusSeconds(10));
+        setCreatedAt(sinCategoriaOld, base);
+        setCreatedAt(sinCategoriaNew, base.plusSeconds(10));
+        entityManager.clear();
+
+        List<Product> firstPage = productRepository
+                .findPublishedBySeller(ProductStage.PUBLISHED, 0, seller, PageRequest.of(0, 3))
+                .getContent();
+        List<Product> secondPage = productRepository
+                .findPublishedBySeller(ProductStage.PUBLISHED, 0, seller, PageRequest.of(1, 3))
+                .getContent();
+
+        assertThat(firstPage).extracting(Product::getName)
+                .containsExactly("Zapatilla nueva", "Zapatilla vieja", "Accesorio nuevo");
+        assertThat(secondPage).extracting(Product::getName)
+                .containsExactly("Accesorio viejo", "Sin categoria nuevo", "Sin categoria viejo");
     }
 
     @Test

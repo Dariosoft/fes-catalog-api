@@ -3,6 +3,8 @@ CREATE TABLE categories (
     owner_account_id UUID NOT NULL,
     name VARCHAR(30) NOT NULL,
     sort_order INTEGER NOT NULL,
+    background_color VARCHAR(7) NULL,
+    border_color VARCHAR(7) NULL,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );

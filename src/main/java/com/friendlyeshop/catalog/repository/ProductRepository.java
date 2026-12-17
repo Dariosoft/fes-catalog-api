@@ -69,10 +69,15 @@ public interface ProductRepository extends JpaRepository<Product, UUID> {
      */
     @Query("""
             select p from Product p
+            left join p.category c
             where p.stage = :stage
               and p.deletedAt is null
               and p.ownerAccountId = :sellerAccountId
               and (p.stock is null or p.stock > :minimumStock)
+            order by case when c is null then 1 else 0 end asc,
+                     c.sortOrder asc,
+                     p.createdAt desc,
+                     p.id asc
             """)
     Page<Product> findPublishedBySeller(
             @Param("stage") ProductStage stage,
@@ -86,11 +91,16 @@ public interface ProductRepository extends JpaRepository<Product, UUID> {
      */
     @Query("""
             select p from Product p
+            left join p.category c
             where p.stage = :stage
               and p.deletedAt is null
               and p.ownerAccountId = :sellerAccountId
               and (p.stock is null or p.stock > :minimumStock)
               and lower(p.name) like lower(concat('%', :name, '%'))
+            order by case when c is null then 1 else 0 end asc,
+                     c.sortOrder asc,
+                     p.createdAt desc,
+                     p.id asc
             """)
     Page<Product> findPublishedBySellerAndName(
             @Param("stage") ProductStage stage,

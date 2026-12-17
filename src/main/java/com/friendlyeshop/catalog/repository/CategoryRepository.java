@@ -10,6 +10,8 @@ public interface CategoryRepository extends JpaRepository<Category, UUID> {
 
     List<Category> findByOwnerAccountIdOrderBySortOrderAscNameAsc(UUID ownerAccountId);
 
+    boolean existsByOwnerAccountId(UUID ownerAccountId);
+
     Optional<Category> findByIdAndOwnerAccountId(UUID id, UUID ownerAccountId);
 
     Optional<Category> findByOwnerAccountIdAndNameIgnoreCase(UUID ownerAccountId, String name);

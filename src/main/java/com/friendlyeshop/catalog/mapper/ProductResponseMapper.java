@@ -41,11 +41,17 @@ public class ProductResponseMapper {
 
     public PublicationPageResponse toPublicationPage(List<Product> products,
             Map<UUID, List<ProductImage>> imagesByProductId, int page, int size, long totalItems, int totalPages) {
+        return toPublicationPage(products, imagesByProductId, page, size, totalItems, totalPages, false);
+    }
+
+    public PublicationPageResponse toPublicationPage(List<Product> products,
+            Map<UUID, List<ProductImage>> imagesByProductId, int page, int size, long totalItems, int totalPages,
+            boolean hasCategories) {
         List<PublicationResponse> items = products.stream()
                 .map(product -> toPublication(product,
                         imagesByProductId.getOrDefault(product.getId(), List.of())))
                 .toList();
-        return PublicationPageResponse.from(items, page, size, totalItems, totalPages);
+        return PublicationPageResponse.from(items, page, size, totalItems, totalPages, hasCategories);
     }
 
     private CategoryResponse toCategoryResponse(Product product) {

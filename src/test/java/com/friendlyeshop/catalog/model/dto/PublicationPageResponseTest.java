@@ -44,7 +44,8 @@ class PublicationPageResponseTest {
                   "page": 1,
                   "size": 24,
                   "totalItems": 57,
-                  "totalPages": 3
+                  "totalPages": 3,
+                  "hasCategories": false
                 }
                 """.formatted(productId, imageId, imageId), json, true);
         assertThat(json).doesNotContain("ownerAccountId", "stage", "createdAt", "updatedAt");
@@ -57,7 +58,7 @@ class PublicationPageResponseTest {
         String json = jsonMapper.writeValueAsString(response);
 
         JSONAssert.assertEquals("""
-                {"items": [], "page": 1, "size": 24, "totalItems": 0, "totalPages": 0}
+                {"items": [], "page": 1, "size": 24, "totalItems": 0, "totalPages": 0, "hasCategories": false}
                 """, json, true);
     }
 }
