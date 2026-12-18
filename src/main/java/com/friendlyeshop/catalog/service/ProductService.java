@@ -9,13 +9,16 @@ import com.friendlyeshop.catalog.model.Product;
 import com.friendlyeshop.catalog.model.ProductImage;
 import com.friendlyeshop.catalog.model.dto.in.ProductDetails;
 import com.friendlyeshop.catalog.model.dto.request.ProductRequest;
+import com.friendlyeshop.catalog.model.dto.out.ProductPageResponse;
 import com.friendlyeshop.catalog.model.dto.out.ProductResponse;
 import com.friendlyeshop.catalog.repository.ProductImageRepository;
 import com.friendlyeshop.catalog.repository.ProductRepository;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -62,15 +65,20 @@ public class ProductService {
     }
 
     @Transactional(readOnly = true)
-    public List<ProductResponse> list(UUID ownerAccountId, String name) {
-        Page<Product> page = (name == null || name.isBlank())
-                ? productRepository.findByOwnerAccountIdAndDeletedAtIsNull(ownerAccountId, Pageable.unpaged())
-                : productRepository.findByOwnerAccountIdAndNameContainingIgnoreCaseAndDeletedAtIsNull(
-                        ownerAccountId, name, Pageable.unpaged());
-        return page.getContent().stream()
-                .map(product -> responseMapper.toResponse(
-                        product, productImageRepository.findByProductId(product.getId())))
-                .toList();
+    public ProductPageResponse list(UUID ownerAccountId, String name, String rawPage, String rawSize) {
+        int size = PaginationPolicy.normalizeSize(rawSize);
+        int page = PaginationPolicy.normalizePage(rawPage);
+        String filter = normalizeName(name);
+        Page<Product> result = findPage(ownerAccountId, filter, page, size);
+        if (result.getTotalElements() > 0 && page > result.getTotalPages()) {
+            page = result.getTotalPages();
+            result = findPage(ownerAccountId, filter, page, size);
+        }
+        if (result.isEmpty()) {
+            return ProductPageResponse.from(List.of(), page, size, 0, 0);
+        }
+        return responseMapper.toProductPage(result.getContent(), imagesByProductId(result.getContent()),
+                page, size, result.getTotalElements(), result.getTotalPages());
     }
 
     @Transactional
@@ -91,6 +99,30 @@ public class ProductService {
     public void deleteLogically(UUID ownerAccountId, UUID id) {
         Product product = productLookup.findOwned(ownerAccountId, id);
         product.deleteLogically(Instant.now());
+    }
+
+    private Page<Product> findPage(UUID ownerAccountId, String name, int page, int size) {
+        Pageable pageable = PaginationPolicy.sortedPageable(page, size);
+        return name == null
+                ? productRepository.findByOwnerAccountIdAndDeletedAtIsNull(ownerAccountId, pageable)
+                : productRepository.findByOwnerAccountIdAndNameContainingIgnoreCaseAndDeletedAtIsNull(
+                        ownerAccountId, name, pageable);
+    }
+
+    private Map<UUID, List<ProductImage>> imagesByProductId(List<Product> products) {
+        List<UUID> productIds = products.stream()
+                .map(Product::getId)
+                .toList();
+        return productImageRepository.findByProductIdIn(productIds).stream()
+                .collect(Collectors.groupingBy(ProductImage::getProductId));
+    }
+
+    private String normalizeName(String name) {
+        if (name == null) {
+            return null;
+        }
+        String trimmed = name.trim();
+        return trimmed.isEmpty() ? null : trimmed;
     }
 
     private void validateRequest(ProductRequest request) {

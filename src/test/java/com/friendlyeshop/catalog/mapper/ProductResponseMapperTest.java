@@ -10,6 +10,7 @@ import com.friendlyeshop.catalog.model.Product;
 import com.friendlyeshop.catalog.model.ProductImage;
 import com.friendlyeshop.catalog.model.enums.ProductStage;
 import com.friendlyeshop.catalog.model.dto.out.CategoryResponse;
+import com.friendlyeshop.catalog.model.dto.out.ProductPageResponse;
 import com.friendlyeshop.catalog.model.dto.out.ProductResponse;
 import com.friendlyeshop.catalog.model.dto.out.PublicationDetailResponse;
 import com.friendlyeshop.catalog.model.dto.out.PublicationPageResponse;
@@ -213,6 +214,28 @@ class ProductResponseMapperTest {
         assertThat(mapper.toResponse(product, List.of()).category()).isNull();
         assertThat(mapper.toPublication(product, List.of()).category()).isNull();
         assertThat(mapper.toPublicationDetail(product, List.of()).category()).isNull();
+    }
+
+    @Test
+    void mapsPanelProductPageWithImagesAndTotals() {
+        Product product = Product.openNew(OWNER,
+                new ProductDetails("Zapatillas", "Descripción", new BigDecimal("10.00"), Currency.ARS, 4));
+        UUID imageId = UUID.randomUUID();
+        ProductImage image = ProductImage.of(imageId, product.getId(), "products/a/b", "image/png");
+
+        ProductPageResponse page = mapper.toProductPage(List.of(product), Map.of(product.getId(), List.of(image)),
+                2, 12, 25, 3);
+
+        assertThat(page.page()).isEqualTo(2);
+        assertThat(page.size()).isEqualTo(12);
+        assertThat(page.totalItems()).isEqualTo(25);
+        assertThat(page.totalPages()).isEqualTo(3);
+        assertThat(page.items()).singleElement().satisfies(item -> {
+            assertThat(item.name()).isEqualTo("Zapatillas");
+            assertThat(item.description()).isEqualTo("Descripción");
+            assertThat(item.images()).singleElement()
+                    .satisfies(productImage -> assertThat(productImage.id()).isEqualTo(imageId));
+        });
     }
 
     @Test

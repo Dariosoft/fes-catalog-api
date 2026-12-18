@@ -20,25 +20,14 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
-import org.springframework.data.domain.Sort;
-import org.springframework.data.domain.Sort.Order;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class PublicationService {
 
-    private static final int DEFAULT_PAGE = 1;
-
-    private static final int DEFAULT_SIZE = 24;
-
-    private static final int MAX_SIZE = 100;
-
     private static final int MINIMUM_STOCK = 0;
-
-    private static final Sort PAGE_SORT = Sort.by(Order.desc("createdAt"), Order.asc("id"));
 
     private final ProductRepository productRepository;
 
@@ -62,8 +51,8 @@ public class PublicationService {
 
     @Transactional(readOnly = true)
     public PublicationPageResponse list(String name, String rawPage, String rawSize, String rawSellerAccountId) {
-        int size = normalizeSize(rawSize);
-        int page = normalizePage(rawPage);
+        int size = PaginationPolicy.normalizeSize(rawSize);
+        int page = PaginationPolicy.normalizePage(rawPage);
         String filter = normalizeName(name);
         String rawSeller = normalizeName(rawSellerAccountId);
         UUID sellerAccountId = null;
@@ -142,12 +131,12 @@ public class PublicationService {
 
     private Page<Product> findPage(String name, UUID sellerAccountId, int page, int size) {
         if (sellerAccountId == null) {
-            Pageable pageable = PageRequest.of(page - 1, size, PAGE_SORT);
+            Pageable pageable = PaginationPolicy.sortedPageable(page, size);
             return name == null
                     ? productRepository.findPublished(ProductStage.PUBLISHED, MINIMUM_STOCK, pageable)
                     : productRepository.findPublishedByName(ProductStage.PUBLISHED, MINIMUM_STOCK, name, pageable);
         }
-        Pageable pageable = PageRequest.of(page - 1, size);
+        Pageable pageable = PaginationPolicy.pageable(page, size);
         return name == null
                 ? productRepository.findPublishedBySeller(ProductStage.PUBLISHED, MINIMUM_STOCK, sellerAccountId,
                         pageable)
@@ -163,31 +152,11 @@ public class PublicationService {
                 .collect(Collectors.groupingBy(ProductImage::getProductId));
     }
 
-    private int normalizeSize(String rawSize) {
-        return Math.min(parseOrDefault(rawSize, DEFAULT_SIZE), MAX_SIZE);
-    }
-
-    private int normalizePage(String rawPage) {
-        return parseOrDefault(rawPage, DEFAULT_PAGE);
-    }
-
     private String normalizeName(String name) {
         if (name == null) {
             return null;
         }
         String trimmed = name.trim();
         return trimmed.isEmpty() ? null : trimmed;
-    }
-
-    private int parseOrDefault(String rawValue, int defaultValue) {
-        if (rawValue == null || rawValue.isBlank()) {
-            return defaultValue;
-        }
-        try {
-            int parsed = Integer.parseInt(rawValue.trim());
-            return parsed < 1 ? defaultValue : parsed;
-        } catch (NumberFormatException exception) {
-            return defaultValue;
-        }
     }
 }

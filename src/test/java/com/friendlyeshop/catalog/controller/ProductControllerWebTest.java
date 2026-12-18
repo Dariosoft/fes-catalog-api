@@ -21,6 +21,7 @@ import com.friendlyeshop.catalog.model.enums.Currency;
 import com.friendlyeshop.catalog.model.enums.ProductStage;
 import com.friendlyeshop.catalog.model.dto.request.ProductRequest;
 import com.friendlyeshop.catalog.model.dto.out.CategoryResponse;
+import com.friendlyeshop.catalog.model.dto.out.ProductPageResponse;
 import com.friendlyeshop.catalog.model.dto.out.ProductResponse;
 import com.friendlyeshop.catalog.service.ProductService;
 import java.math.BigDecimal;
@@ -48,12 +49,31 @@ class ProductControllerWebTest {
     @Test
     void listsProductsForAccount() throws Exception {
         UUID owner = UUID.randomUUID();
-        when(productService.list(owner, null)).thenReturn(List.of(response()));
+        when(productService.list(owner, null, null, null)).thenReturn(pageOf(response()));
 
         mockMvc.perform(get("/catalog/products").param("ownerAccountId", owner.toString()))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$[0].name").value("Zapatillas"))
-                .andExpect(jsonPath("$[0].category").value(nullValue()));
+                .andExpect(jsonPath("$.items[0].name").value("Zapatillas"))
+                .andExpect(jsonPath("$.items[0].category").value(nullValue()))
+                .andExpect(jsonPath("$.page").value(1))
+                .andExpect(jsonPath("$.size").value(24))
+                .andExpect(jsonPath("$.totalItems").value(1))
+                .andExpect(jsonPath("$.totalPages").value(1));
+    }
+
+    @Test
+    void forwardsNameAndPaginationParameters() throws Exception {
+        UUID owner = UUID.randomUUID();
+        when(productService.list(owner, "mat", "2", "12")).thenReturn(pageOf());
+
+        mockMvc.perform(get("/catalog/products")
+                        .param("ownerAccountId", owner.toString())
+                        .param("name", "mat")
+                        .param("page", "2")
+                        .param("size", "12"))
+                .andExpect(status().isOk());
+
+        verify(productService).list(owner, "mat", "2", "12");
     }
 
     @Test
@@ -65,21 +85,21 @@ class ProductControllerWebTest {
                 product.name(), product.description(), product.price(), product.currency(), product.stock(),
                 product.stage(), product.images(), product.createdAt(), product.updatedAt(),
                 new CategoryResponse(categoryId, "Calzado", 1));
-        when(productService.list(owner, null)).thenReturn(List.of(withCategory));
+        when(productService.list(owner, null, null, null)).thenReturn(pageOf(withCategory));
 
         mockMvc.perform(get("/catalog/products").param("ownerAccountId", owner.toString()))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$[0].id").value(withCategory.id().toString()))
-                .andExpect(jsonPath("$[0].ownerAccountId").value(withCategory.ownerAccountId().toString()))
-                .andExpect(jsonPath("$[0].name").value("Zapatillas"))
-                .andExpect(jsonPath("$[0].description").value(nullValue()))
-                .andExpect(jsonPath("$[0].price").value(10.00))
-                .andExpect(jsonPath("$[0].currency").value("ARS"))
-                .andExpect(jsonPath("$[0].stock").value(3))
-                .andExpect(jsonPath("$[0].stage").value("draft"))
-                .andExpect(jsonPath("$[0].images").isEmpty())
-                .andExpect(jsonPath("$[0].category.id").value(categoryId.toString()))
-                .andExpect(jsonPath("$[0].category.name").value("Calzado"));
+                .andExpect(jsonPath("$.items[0].id").value(withCategory.id().toString()))
+                .andExpect(jsonPath("$.items[0].ownerAccountId").value(withCategory.ownerAccountId().toString()))
+                .andExpect(jsonPath("$.items[0].name").value("Zapatillas"))
+                .andExpect(jsonPath("$.items[0].description").value(nullValue()))
+                .andExpect(jsonPath("$.items[0].price").value(10.00))
+                .andExpect(jsonPath("$.items[0].currency").value("ARS"))
+                .andExpect(jsonPath("$.items[0].stock").value(3))
+                .andExpect(jsonPath("$.items[0].stage").value("draft"))
+                .andExpect(jsonPath("$.items[0].images").isEmpty())
+                .andExpect(jsonPath("$.items[0].category.id").value(categoryId.toString()))
+                .andExpect(jsonPath("$.items[0].category.name").value("Calzado"));
     }
 
     @Test
@@ -274,6 +294,11 @@ class ProductControllerWebTest {
                 .andExpect(jsonPath("$.error").value("datos_invalidos"));
 
         verify(productService, never()).create(any(), any());
+    }
+
+    private ProductPageResponse pageOf(ProductResponse... products) {
+        List<ProductResponse> items = List.of(products);
+        return ProductPageResponse.from(items, 1, 24, items.size(), items.isEmpty() ? 0 : 1);
     }
 
     private ProductResponse responseWithDescription(String description) {

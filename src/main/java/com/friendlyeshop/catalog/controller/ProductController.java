@@ -1,10 +1,10 @@
 package com.friendlyeshop.catalog.controller;
 
 import com.friendlyeshop.catalog.model.dto.request.ProductRequest;
+import com.friendlyeshop.catalog.model.dto.out.ProductPageResponse;
 import com.friendlyeshop.catalog.model.dto.out.ProductResponse;
 import com.friendlyeshop.catalog.service.ProductService;
 import jakarta.validation.Valid;
-import java.util.List;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -30,10 +30,12 @@ public class ProductController {
     }
 
     @GetMapping
-    public List<ProductResponse> list(
+    public ProductPageResponse list(
             @RequestParam UUID ownerAccountId,
-            @RequestParam(required = false) String name) {
-        return productService.list(ownerAccountId, name);
+            @RequestParam(required = false) String name,
+            @RequestParam(required = false) String page,
+            @RequestParam(required = false) String size) {
+        return productService.list(ownerAccountId, name, page, size);
     }
 
     @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
