@@ -5,7 +5,6 @@ import com.friendlyeshop.catalog.exception.CategoryNotFoundException;
 import com.friendlyeshop.catalog.exception.InvalidCategoryException;
 import com.friendlyeshop.catalog.model.Category;
 import com.friendlyeshop.catalog.model.dto.request.CategoryOrderItemRequest;
-import com.friendlyeshop.catalog.model.dto.request.CategoryRequest;
 import com.friendlyeshop.catalog.model.dto.out.CategoryResponse;
 import com.friendlyeshop.catalog.repository.CategoryRepository;
 import com.friendlyeshop.catalog.repository.ProductRepository;
@@ -50,33 +49,7 @@ public class CategoryService {
     }
 
     @Transactional
-    public CategoryResponse create(UUID ownerAccountId, CategoryRequest request) {
-        String name = normalizeAndValidateName(request.name());
-        return CategoryResponse.from(findOrCreate(ownerAccountId, name));
-    }
-
-    @Transactional
-    public CategoryResponse rename(UUID ownerAccountId, UUID id, CategoryRequest request) {
-        String name = normalizeAndValidateName(request.name());
-        Category category = categoryLookup.findOwned(ownerAccountId, id);
-        categoryRepository.findByOwnerAccountIdAndNameIgnoreCase(ownerAccountId, name)
-                .filter(existing -> !existing.getId().equals(category.getId()))
-                .ifPresent(existing -> {
-                    throw new CategoryConflictException("Ya existe una categoría con ese nombre");
-                });
-        category.rename(name);
-        return CategoryResponse.from(category);
-    }
-
-    @Transactional
-    public void delete(UUID ownerAccountId, UUID id) {
-        Category category = categoryLookup.findOwned(ownerAccountId, id);
-        productRepository.clearCategory(id);
-        categoryRepository.delete(category);
-    }
-
-    @Transactional
-    public List<CategoryResponse> saveOrder(UUID ownerAccountId, List<CategoryOrderItemRequest> request) {
+    public List<CategoryResponse> persist(UUID ownerAccountId, List<CategoryOrderItemRequest> request) {
         if (request == null) {
             throw new InvalidCategoryException("El orden de las categorías es obligatorio");
         }

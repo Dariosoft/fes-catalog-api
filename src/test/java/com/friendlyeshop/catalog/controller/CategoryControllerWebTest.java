@@ -1,15 +1,11 @@
 package com.friendlyeshop.catalog.controller;
 
-import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -17,13 +13,11 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.friendlyeshop.catalog.exception.CategoryConflictException;
 import com.friendlyeshop.catalog.exception.CategoryNotFoundException;
 import com.friendlyeshop.catalog.exception.InvalidCategoryException;
-import com.friendlyeshop.catalog.model.dto.request.CategoryRequest;
 import com.friendlyeshop.catalog.model.dto.out.CategoryResponse;
 import com.friendlyeshop.catalog.service.CategoryService;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
-import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.http.MediaType;
@@ -65,53 +59,15 @@ class CategoryControllerWebTest {
     }
 
     @Test
-    void createsCategory() throws Exception {
-        UUID owner = UUID.randomUUID();
-        UUID id = UUID.randomUUID();
-        when(categoryService.create(eq(owner), any(CategoryRequest.class)))
-                .thenReturn(new CategoryResponse(id, "Zapatillas", 1));
-
-        mockMvc.perform(post("/catalog/categories")
-                        .param("ownerAccountId", owner.toString())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"name\":\"Zapatillas\"}"))
-                .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.id").value(id.toString()))
-                .andExpect(jsonPath("$.name").value("Zapatillas"));
-
-        ArgumentCaptor<CategoryRequest> captor = ArgumentCaptor.forClass(CategoryRequest.class);
-        verify(categoryService).create(eq(owner), captor.capture());
-        assertThat(captor.getValue().name()).isEqualTo("Zapatillas");
-    }
-
-    @Test
-    void renamesCategory() throws Exception {
-        UUID owner = UUID.randomUUID();
-        UUID id = UUID.randomUUID();
-        when(categoryService.rename(owner, id, new CategoryRequest("Calzado")))
-                .thenReturn(new CategoryResponse(id, "Calzado", 1));
-
-        mockMvc.perform(put("/catalog/categories/{id}", id)
-                        .param("ownerAccountId", owner.toString())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"name\":\"Calzado\"}"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.id").value(id.toString()))
-                .andExpect(jsonPath("$.name").value("Calzado"));
-
-        verify(categoryService).rename(owner, id, new CategoryRequest("Calzado"));
-    }
-
-    @Test
-    void savesCategoryOrder() throws Exception {
+    void persistsCategories() throws Exception {
         UUID owner = UUID.randomUUID();
         UUID firstId = UUID.randomUUID();
         UUID secondId = UUID.randomUUID();
-        when(categoryService.saveOrder(eq(owner), any()))
+        when(categoryService.persist(eq(owner), any()))
                 .thenReturn(List.of(new CategoryResponse(secondId, "Ofertas", 1),
                         new CategoryResponse(firstId, "Calzado", 2)));
 
-        mockMvc.perform(put("/catalog/categories/order")
+        mockMvc.perform(put("/catalog/categories/persist")
                         .param("ownerAccountId", owner.toString())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("[{\"id\":\"" + secondId
@@ -126,18 +82,7 @@ class CategoryControllerWebTest {
                 .andExpect(jsonPath("$[0].order").value(1))
                 .andExpect(jsonPath("$[1].order").value(2));
 
-        verify(categoryService).saveOrder(eq(owner), any());
-    }
-
-    @Test
-    void deletesCategory() throws Exception {
-        UUID owner = UUID.randomUUID();
-        UUID id = UUID.randomUUID();
-
-        mockMvc.perform(delete("/catalog/categories/{id}", id).param("ownerAccountId", owner.toString()))
-                .andExpect(status().isNoContent());
-
-        verify(categoryService).delete(owner, id);
+        verify(categoryService).persist(eq(owner), any());
     }
 
     @Test
@@ -145,17 +90,9 @@ class CategoryControllerWebTest {
         mockMvc.perform(get("/catalog/categories"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error").value("datos_invalidos"));
-        mockMvc.perform(post("/catalog/categories")
+        mockMvc.perform(put("/catalog/categories/persist")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"name\":\"Zapatillas\"}"))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.error").value("datos_invalidos"));
-        mockMvc.perform(put("/catalog/categories/{id}", UUID.randomUUID())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"name\":\"Zapatillas\"}"))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.error").value("datos_invalidos"));
-        mockMvc.perform(delete("/catalog/categories/{id}", UUID.randomUUID()))
+                        .content("[]"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error").value("datos_invalidos"));
 
@@ -167,20 +104,10 @@ class CategoryControllerWebTest {
         mockMvc.perform(get("/catalog/categories").param("ownerAccountId", "not-a-uuid"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error").value("datos_invalidos"));
-        mockMvc.perform(post("/catalog/categories")
+        mockMvc.perform(put("/catalog/categories/persist")
                         .param("ownerAccountId", "not-a-uuid")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"name\":\"Zapatillas\"}"))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.error").value("datos_invalidos"));
-        mockMvc.perform(put("/catalog/categories/{id}", UUID.randomUUID())
-                        .param("ownerAccountId", "not-a-uuid")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"name\":\"Zapatillas\"}"))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.error").value("datos_invalidos"));
-        mockMvc.perform(delete("/catalog/categories/{id}", UUID.randomUUID())
-                        .param("ownerAccountId", "not-a-uuid"))
+                        .content("[]"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error").value("datos_invalidos"));
 
@@ -190,14 +117,13 @@ class CategoryControllerWebTest {
     @Test
     void mapsNotFoundCategoryTo404() throws Exception {
         UUID owner = UUID.randomUUID();
-        UUID id = UUID.randomUUID();
-        when(categoryService.rename(owner, id, new CategoryRequest("Calzado")))
+        when(categoryService.persist(eq(owner), any()))
                 .thenThrow(new CategoryNotFoundException("La categoría no existe para la cuenta"));
 
-        mockMvc.perform(put("/catalog/categories/{id}", id)
+        mockMvc.perform(put("/catalog/categories/persist")
                         .param("ownerAccountId", owner.toString())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"name\":\"Calzado\"}"))
+                        .content("[]"))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.error").value("categoria_no_encontrada"))
                 .andExpect(jsonPath("$.message").value("La categoría no existe para la cuenta"));
@@ -206,14 +132,13 @@ class CategoryControllerWebTest {
     @Test
     void mapsCategoryConflictTo409() throws Exception {
         UUID owner = UUID.randomUUID();
-        UUID id = UUID.randomUUID();
-        when(categoryService.rename(owner, id, new CategoryRequest("Calzado")))
+        when(categoryService.persist(eq(owner), any()))
                 .thenThrow(new CategoryConflictException("Ya existe una categoría con ese nombre"));
 
-        mockMvc.perform(put("/catalog/categories/{id}", id)
+        mockMvc.perform(put("/catalog/categories/persist")
                         .param("ownerAccountId", owner.toString())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"name\":\"Calzado\"}"))
+                        .content("[]"))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.error").value("conflicto_de_categoria"))
                 .andExpect(jsonPath("$.message").value("Ya existe una categoría con ese nombre"));
@@ -222,27 +147,15 @@ class CategoryControllerWebTest {
     @Test
     void mapsInvalidCategoryTo400() throws Exception {
         UUID owner = UUID.randomUUID();
-        when(categoryService.create(eq(owner), any(CategoryRequest.class)))
+        when(categoryService.persist(eq(owner), any()))
                 .thenThrow(new InvalidCategoryException("El nombre de la categoría es obligatorio"));
 
-        mockMvc.perform(post("/catalog/categories")
+        mockMvc.perform(put("/catalog/categories/persist")
                         .param("ownerAccountId", owner.toString())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"name\":\" \"}"))
+                        .content("[{\"name\":\" \"}]"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error").value("datos_invalidos"))
                 .andExpect(jsonPath("$.message").value("El nombre de la categoría es obligatorio"));
-    }
-
-    @Test
-    void mapsUnknownDeletionTo404() throws Exception {
-        UUID owner = UUID.randomUUID();
-        UUID id = UUID.randomUUID();
-        doThrow(new CategoryNotFoundException("La categoría no existe para la cuenta"))
-                .when(categoryService).delete(owner, id);
-
-        mockMvc.perform(delete("/catalog/categories/{id}", id).param("ownerAccountId", owner.toString()))
-                .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.error").value("categoria_no_encontrada"));
     }
 }
