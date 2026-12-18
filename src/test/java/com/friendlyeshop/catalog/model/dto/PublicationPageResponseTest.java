@@ -25,7 +25,7 @@ class PublicationPageResponseTest {
         PublicationPageResponse response = new PublicationPageResponse(
                 List.of(new PublicationResponse(productId, "Café molido 500 g", new BigDecimal("1234.50"),
                         Currency.ARS, 7, List.of(new ProductImageResponse(imageId,
-                                "https://api.fes.test/catalog/images/" + imageId)))),
+                                "https://api.fes.test/catalog/images/" + imageId)), null)),
                 1, 24, 57, 3);
 
         String json = jsonMapper.writeValueAsString(response);
@@ -38,12 +38,14 @@ class PublicationPageResponseTest {
                     "price": 1234.50,
                     "currency": "ARS",
                     "stock": 7,
-                    "images": [{"id": "%s", "url": "https://api.fes.test/catalog/images/%s"}]
+                    "images": [{"id": "%s", "url": "https://api.fes.test/catalog/images/%s"}],
+                    "category": null
                   }],
                   "page": 1,
                   "size": 24,
                   "totalItems": 57,
-                  "totalPages": 3
+                  "totalPages": 3,
+                  "hasCategories": false
                 }
                 """.formatted(productId, imageId, imageId), json, true);
         assertThat(json).doesNotContain("ownerAccountId", "stage", "createdAt", "updatedAt");
@@ -56,7 +58,7 @@ class PublicationPageResponseTest {
         String json = jsonMapper.writeValueAsString(response);
 
         JSONAssert.assertEquals("""
-                {"items": [], "page": 1, "size": 24, "totalItems": 0, "totalPages": 0}
+                {"items": [], "page": 1, "size": 24, "totalItems": 0, "totalPages": 0, "hasCategories": false}
                 """, json, true);
     }
 }

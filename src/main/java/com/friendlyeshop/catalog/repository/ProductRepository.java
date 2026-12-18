@@ -10,6 +10,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -68,10 +69,15 @@ public interface ProductRepository extends JpaRepository<Product, UUID> {
      */
     @Query("""
             select p from Product p
+            left join p.category c
             where p.stage = :stage
               and p.deletedAt is null
               and p.ownerAccountId = :sellerAccountId
               and (p.stock is null or p.stock > :minimumStock)
+            order by case when c is null then 1 else 0 end asc,
+                     c.sortOrder asc,
+                     p.createdAt desc,
+                     p.id asc
             """)
     Page<Product> findPublishedBySeller(
             @Param("stage") ProductStage stage,
@@ -85,11 +91,16 @@ public interface ProductRepository extends JpaRepository<Product, UUID> {
      */
     @Query("""
             select p from Product p
+            left join p.category c
             where p.stage = :stage
               and p.deletedAt is null
               and p.ownerAccountId = :sellerAccountId
               and (p.stock is null or p.stock > :minimumStock)
               and lower(p.name) like lower(concat('%', :name, '%'))
+            order by case when c is null then 1 else 0 end asc,
+                     c.sortOrder asc,
+                     p.createdAt desc,
+                     p.id asc
             """)
     Page<Product> findPublishedBySellerAndName(
             @Param("stage") ProductStage stage,
@@ -115,4 +126,8 @@ public interface ProductRepository extends JpaRepository<Product, UUID> {
             @Param("id") UUID id,
             @Param("stage") ProductStage stage,
             @Param("minimumStock") int minimumStock);
+
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("update Product p set p.category = null where p.category.id = :categoryId")
+    int clearCategory(@Param("categoryId") UUID categoryId);
 }

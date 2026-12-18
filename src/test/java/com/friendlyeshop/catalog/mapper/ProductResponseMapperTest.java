@@ -3,11 +3,13 @@ package com.friendlyeshop.catalog.mapper;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.friendlyeshop.catalog.config.CatalogProperties;
+import com.friendlyeshop.catalog.model.Category;
 import com.friendlyeshop.catalog.model.dto.in.ProductDetails;
 import com.friendlyeshop.catalog.model.enums.Currency;
 import com.friendlyeshop.catalog.model.Product;
 import com.friendlyeshop.catalog.model.ProductImage;
 import com.friendlyeshop.catalog.model.enums.ProductStage;
+import com.friendlyeshop.catalog.model.dto.out.CategoryResponse;
 import com.friendlyeshop.catalog.model.dto.out.ProductResponse;
 import com.friendlyeshop.catalog.model.dto.out.PublicationDetailResponse;
 import com.friendlyeshop.catalog.model.dto.out.PublicationPageResponse;
@@ -168,5 +170,66 @@ class ProductResponseMapperTest {
         assertThat(response.images()).isEmpty();
         assertThat(response.description()).isNull();
         assertThat(response.stock()).isNull();
+    }
+
+    @Test
+    void mapsCategoryInAllThreeResponses() {
+        Product product = Product.openNew(OWNER,
+                new ProductDetails("Zapatillas", "Descripción", new BigDecimal("10.00"), Currency.ARS, 4));
+        Category category = Category.create(OWNER, "Calzado");
+        product.assignCategory(category);
+        UUID imageId = UUID.randomUUID();
+        ProductImage image = ProductImage.of(imageId, product.getId(), "products/a/b", "image/png");
+
+        ProductResponse panel = mapper.toResponse(product, List.of(image));
+        PublicationResponse publication = mapper.toPublication(product, List.of(image));
+        PublicationDetailResponse detail = mapper.toPublicationDetail(product, List.of(image));
+
+        assertThat(panel.category()).isNotNull();
+        assertThat(panel.category().id()).isEqualTo(category.getId());
+        assertThat(panel.category().name()).isEqualTo("Calzado");
+        assertThat(panel.images()).hasSize(1);
+        assertThat(panel.description()).isEqualTo("Descripción");
+
+        assertThat(publication.category()).isNotNull();
+        assertThat(publication.category().id()).isEqualTo(category.getId());
+        assertThat(publication.category().name()).isEqualTo("Calzado");
+        assertThat(publication.images()).singleElement()
+                .satisfies(publicImage -> assertThat(publicImage.id()).isEqualTo(imageId));
+
+        assertThat(detail.category()).isNotNull();
+        assertThat(detail.category().id()).isEqualTo(category.getId());
+        assertThat(detail.category().name()).isEqualTo("Calzado");
+        assertThat(detail.sellerAccountId()).isEqualTo(OWNER);
+        assertThat(detail.description()).isEqualTo("Descripción");
+        assertThat(detail.images()).hasSize(1);
+    }
+
+    @Test
+    void mapsNullCategoryInAllThreeResponses() {
+        Product product = Product.openNew(OWNER,
+                new ProductDetails("Zapatillas", null, new BigDecimal("10.00"), Currency.ARS, null));
+
+        assertThat(mapper.toResponse(product, List.of()).category()).isNull();
+        assertThat(mapper.toPublication(product, List.of()).category()).isNull();
+        assertThat(mapper.toPublicationDetail(product, List.of()).category()).isNull();
+    }
+
+    @Test
+    void keepsPaginationTotalsWhenItemsHaveAndLackCategory() {
+        Product withCategory = Product.openNew(OWNER,
+                new ProductDetails("Con categoria", null, new BigDecimal("1.00"), Currency.ARS, 1));
+        withCategory.assignCategory(Category.create(OWNER, "Calzado"));
+        Product withoutCategory = Product.openNew(OWNER,
+                new ProductDetails("Sin categoria", null, new BigDecimal("2.00"), Currency.ARS, 2));
+
+        PublicationPageResponse page = mapper.toPublicationPage(List.of(withCategory, withoutCategory),
+                Map.of(), 1, 24, 2, 1);
+
+        assertThat(page.totalItems()).isEqualTo(2);
+        assertThat(page.totalPages()).isEqualTo(1);
+        assertThat(page.items().get(0).category()).isEqualTo(
+                new CategoryResponse(withCategory.getCategory().getId(), "Calzado", 1));
+        assertThat(page.items().get(1).category()).isNull();
     }
 }

@@ -12,14 +12,17 @@ public record PublicationResponse(
         BigDecimal price,
         Currency currency,
         Integer stock,
-        List<ProductImageResponse> images) {
-    public static PublicationResponse from(Product product, List<ProductImageResponse> images) {
+        List<ProductImageResponse> images,
+        CategoryResponse category) {
+    public static PublicationResponse from(Product product, List<ProductImageResponse> images,
+            CategoryResponse category) {
         return new PublicationResponse(
                 product.getId(),
                 product.getName(),
                 product.getPrice(),
                 product.getCurrency(),
                 product.getStock(),
-                images);
+                images,
+                category);
     }
 }

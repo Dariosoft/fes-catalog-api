@@ -16,6 +16,7 @@ import com.friendlyeshop.catalog.config.CatalogProperties;
 import com.friendlyeshop.catalog.exception.InvalidProductException;
 import com.friendlyeshop.catalog.exception.ProductNotFoundException;
 import com.friendlyeshop.catalog.mapper.ProductResponseMapper;
+import com.friendlyeshop.catalog.model.Category;
 import com.friendlyeshop.catalog.model.Product;
 import com.friendlyeshop.catalog.model.ProductImage;
 import com.friendlyeshop.catalog.model.dto.request.PublicationRequest;
@@ -28,6 +29,7 @@ import com.friendlyeshop.catalog.model.dto.out.ProductResponse;
 import com.friendlyeshop.catalog.model.dto.in.ProductDetails;
 import com.friendlyeshop.catalog.model.enums.Currency;
 import com.friendlyeshop.catalog.model.enums.ProductStage;
+import com.friendlyeshop.catalog.repository.CategoryRepository;
 import com.friendlyeshop.catalog.repository.ProductImageRepository;
 import com.friendlyeshop.catalog.repository.ProductRepository;
 import java.math.BigDecimal;
@@ -58,11 +60,14 @@ class PublicationServiceTest {
     @Mock
     private ProductImageRepository productImageRepository;
 
+    @Mock
+    private CategoryRepository categoryRepository;
+
     private PublicationService service;
 
     @BeforeEach
     void setUp() {
-        service = new PublicationService(productRepository, productImageRepository,
+        service = new PublicationService(productRepository, productImageRepository, categoryRepository,
                 new ProductResponseMapper(new CatalogProperties("https://api.fes.test")),
                 new ProductLookup(productRepository));
     }
@@ -289,13 +294,28 @@ class PublicationServiceTest {
         ArgumentCaptor<Pageable> captor = ArgumentCaptor.forClass(Pageable.class);
         verify(productRepository).findPublishedBySeller(eq(ProductStage.PUBLISHED), eq(0), eq(seller),
                 captor.capture());
-        assertThat(captor.getValue().getSort()).isEqualTo(Sort.by(Order.desc("createdAt"), Order.asc("id")));
+        assertThat(captor.getValue().getSort().isSorted()).isFalse();
         assertThat(response.items()).extracting(PublicationResponse::name).containsExactly("Del vendedor");
         assertThat(response.totalItems()).isEqualTo(1);
         assertThat(response.totalPages()).isEqualTo(1);
         verify(productRepository, never()).findPublished(any(), anyInt(), any());
         verify(productRepository, never()).findPublishedByName(any(), anyInt(), any(), any());
         verify(productRepository, never()).findPublishedBySellerAndName(any(), anyInt(), any(), any(), any());
+    }
+
+    @Test
+    void reportsWhetherTheSellerHasCategories() {
+        UUID seller = UUID.randomUUID();
+        Product product = publishedProduct("Del vendedor");
+        when(categoryRepository.existsByOwnerAccountId(seller)).thenReturn(true);
+        when(productRepository.findPublishedBySeller(eq(ProductStage.PUBLISHED), eq(0), eq(seller),
+                any(Pageable.class)))
+                .thenReturn(new PageImpl<>(List.of(product), PageRequest.of(0, 24), 1));
+        when(productImageRepository.findByProductIdIn(List.of(product.getId()))).thenReturn(List.of());
+
+        PublicationPageResponse response = service.list(null, null, null, seller.toString());
+
+        assertThat(response.hasCategories()).isTrue();
     }
 
     @Test
@@ -565,6 +585,26 @@ class PublicationServiceTest {
                 .isInstanceOf(ProductNotFoundException.class)
                 .hasMessage("La publicación no existe");
         verifyNoInteractions(productImageRepository);
+    }
+
+    @Test
+    void returnsCategoryInVisiblePublicationDetailAndReflectsRenames() {
+        Product product = publishedProduct("Café molido");
+        Category category = Category.create(product.getOwnerAccountId(), "Bebidas");
+        product.assignCategory(category);
+        when(productRepository.findPublicById(product.getId(), ProductStage.PUBLISHED, 0))
+                .thenReturn(Optional.of(product));
+        when(productImageRepository.findByProductId(product.getId())).thenReturn(List.of());
+
+        PublicationDetailResponse beforeRename = service.detail(product.getId());
+        category.rename("Despensa");
+        PublicationDetailResponse afterRename = service.detail(product.getId());
+
+        assertThat(beforeRename.category()).isNotNull();
+        assertThat(beforeRename.category().id()).isEqualTo(category.getId());
+        assertThat(beforeRename.category().name()).isEqualTo("Bebidas");
+        assertThat(afterRename.category().name()).isEqualTo("Despensa");
+        verify(productRepository, never()).save(any(Product.class));
     }
 
     @Test

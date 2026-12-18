@@ -12,6 +12,7 @@ import com.friendlyeshop.catalog.model.dto.out.PublicationPageResponse;
 import com.friendlyeshop.catalog.model.dto.request.PublishCatalogRequest;
 import com.friendlyeshop.catalog.model.dto.out.PublishCatalogResponse;
 import com.friendlyeshop.catalog.model.enums.ProductStage;
+import com.friendlyeshop.catalog.repository.CategoryRepository;
 import com.friendlyeshop.catalog.repository.ProductImageRepository;
 import com.friendlyeshop.catalog.repository.ProductRepository;
 import java.util.List;
@@ -43,15 +44,18 @@ public class PublicationService {
 
     private final ProductImageRepository productImageRepository;
 
+    private final CategoryRepository categoryRepository;
+
     private final ProductResponseMapper responseMapper;
 
     private final ProductLookup productLookup;
 
     public PublicationService(ProductRepository productRepository,
-            ProductImageRepository productImageRepository, ProductResponseMapper responseMapper,
-            ProductLookup productLookup) {
+            ProductImageRepository productImageRepository, CategoryRepository categoryRepository,
+            ProductResponseMapper responseMapper, ProductLookup productLookup) {
         this.productRepository = productRepository;
         this.productImageRepository = productImageRepository;
+        this.categoryRepository = categoryRepository;
         this.responseMapper = responseMapper;
         this.productLookup = productLookup;
     }
@@ -75,11 +79,13 @@ public class PublicationService {
             page = result.getTotalPages();
             result = findPage(filter, sellerAccountId, page, size);
         }
+        boolean hasCategories = sellerAccountId != null
+                && categoryRepository.existsByOwnerAccountId(sellerAccountId);
         if (result.isEmpty()) {
-            return responseMapper.toPublicationPage(List.of(), Map.of(), page, size, 0, 0);
+            return responseMapper.toPublicationPage(List.of(), Map.of(), page, size, 0, 0, hasCategories);
         }
         return responseMapper.toPublicationPage(result.getContent(), imagesByProductId(result.getContent()),
-                page, size, result.getTotalElements(), result.getTotalPages());
+                page, size, result.getTotalElements(), result.getTotalPages(), hasCategories);
     }
 
     @Transactional
@@ -135,12 +141,13 @@ public class PublicationService {
     }
 
     private Page<Product> findPage(String name, UUID sellerAccountId, int page, int size) {
-        Pageable pageable = PageRequest.of(page - 1, size, PAGE_SORT);
         if (sellerAccountId == null) {
+            Pageable pageable = PageRequest.of(page - 1, size, PAGE_SORT);
             return name == null
                     ? productRepository.findPublished(ProductStage.PUBLISHED, MINIMUM_STOCK, pageable)
                     : productRepository.findPublishedByName(ProductStage.PUBLISHED, MINIMUM_STOCK, name, pageable);
         }
+        Pageable pageable = PageRequest.of(page - 1, size);
         return name == null
                 ? productRepository.findPublishedBySeller(ProductStage.PUBLISHED, MINIMUM_STOCK, sellerAccountId,
                         pageable)

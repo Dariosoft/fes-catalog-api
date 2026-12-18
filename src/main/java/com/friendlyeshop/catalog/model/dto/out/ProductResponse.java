@@ -19,8 +19,10 @@ public record ProductResponse(
         ProductStage stage,
         List<ProductImageResponse> images,
         Instant createdAt,
-        Instant updatedAt) {
-    public static ProductResponse from(Product product, List<ProductImageResponse> images) {
+        Instant updatedAt,
+        CategoryResponse category) {
+    public static ProductResponse from(Product product, List<ProductImageResponse> images,
+            CategoryResponse category) {
         return new ProductResponse(
                 product.getId(),
                 product.getOwnerAccountId(),
@@ -32,6 +34,7 @@ public record ProductResponse(
                 product.getStage(),
                 images,
                 product.getCreatedAt(),
-                product.getUpdatedAt());
+                product.getUpdatedAt(),
+                category);
     }
 }

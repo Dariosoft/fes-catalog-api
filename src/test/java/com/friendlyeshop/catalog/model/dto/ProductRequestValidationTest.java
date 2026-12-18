@@ -10,6 +10,7 @@ import jakarta.validation.Validator;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.Set;
+import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
@@ -21,7 +22,7 @@ class ProductRequestValidationTest {
 
     @Test
     void rejectsBlankNameNullPriceAndNullCurrency() {
-        ProductRequest form = new ProductRequest("  ", null, null, null, null, List.of());
+        ProductRequest form = new ProductRequest("  ", null, null, null, null, List.of(), null, null);
 
         Set<ConstraintViolation<ProductRequest>> violations = validator.validate(form);
 
@@ -33,7 +34,7 @@ class ProductRequestValidationTest {
     @Test
     void acceptsValidForm() {
         ProductRequest form = new ProductRequest("Zapatillas", null, new BigDecimal("10.00"), Currency.USD, 3,
-                List.of());
+                List.of(), null, null);
 
         assertThat(validator.validate(form)).isEmpty();
     }
@@ -65,7 +66,27 @@ class ProductRequestValidationTest {
                 .contains("description");
     }
 
+    @Test
+    void acceptsOptionalCategoryIdAndName() {
+        ProductRequest form = new ProductRequest("Zapatillas", null, new BigDecimal("10.00"), Currency.ARS, 1,
+                List.of(), UUID.randomUUID().toString(), "Calzado");
+
+        assertThat(validator.validate(form)).isEmpty();
+        assertThat(form.categoryId()).isNotBlank();
+        assertThat(form.categoryName()).isEqualTo("Calzado");
+    }
+
+    @Test
+    void acceptsAbsentCategoryFields() {
+        ProductRequest form = formWithDescription(null);
+
+        assertThat(validator.validate(form)).isEmpty();
+        assertThat(form.categoryId()).isNull();
+        assertThat(form.categoryName()).isNull();
+    }
+
     private ProductRequest formWithDescription(String description) {
-        return new ProductRequest("Zapatillas", description, new BigDecimal("10.00"), Currency.ARS, 1, List.of());
+        return new ProductRequest("Zapatillas", description, new BigDecimal("10.00"), Currency.ARS, 1, List.of(),
+                null, null);
     }
 }

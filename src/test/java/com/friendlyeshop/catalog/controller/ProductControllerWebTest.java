@@ -1,6 +1,7 @@
 package com.friendlyeshop.catalog.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.nullValue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
@@ -19,6 +20,7 @@ import com.friendlyeshop.catalog.exception.StorageUnavailableException;
 import com.friendlyeshop.catalog.model.enums.Currency;
 import com.friendlyeshop.catalog.model.enums.ProductStage;
 import com.friendlyeshop.catalog.model.dto.request.ProductRequest;
+import com.friendlyeshop.catalog.model.dto.out.CategoryResponse;
 import com.friendlyeshop.catalog.model.dto.out.ProductResponse;
 import com.friendlyeshop.catalog.service.ProductService;
 import java.math.BigDecimal;
@@ -50,7 +52,34 @@ class ProductControllerWebTest {
 
         mockMvc.perform(get("/catalog/products").param("ownerAccountId", owner.toString()))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$[0].name").value("Zapatillas"));
+                .andExpect(jsonPath("$[0].name").value("Zapatillas"))
+                .andExpect(jsonPath("$[0].category").value(nullValue()));
+    }
+
+    @Test
+    void listsProductsWithCategoryKeepingOtherFields() throws Exception {
+        UUID owner = UUID.randomUUID();
+        UUID categoryId = UUID.randomUUID();
+        ProductResponse product = response();
+        ProductResponse withCategory = new ProductResponse(product.id(), product.ownerAccountId(),
+                product.name(), product.description(), product.price(), product.currency(), product.stock(),
+                product.stage(), product.images(), product.createdAt(), product.updatedAt(),
+                new CategoryResponse(categoryId, "Calzado", 1));
+        when(productService.list(owner, null)).thenReturn(List.of(withCategory));
+
+        mockMvc.perform(get("/catalog/products").param("ownerAccountId", owner.toString()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].id").value(withCategory.id().toString()))
+                .andExpect(jsonPath("$[0].ownerAccountId").value(withCategory.ownerAccountId().toString()))
+                .andExpect(jsonPath("$[0].name").value("Zapatillas"))
+                .andExpect(jsonPath("$[0].description").value(nullValue()))
+                .andExpect(jsonPath("$[0].price").value(10.00))
+                .andExpect(jsonPath("$[0].currency").value("ARS"))
+                .andExpect(jsonPath("$[0].stock").value(3))
+                .andExpect(jsonPath("$[0].stage").value("draft"))
+                .andExpect(jsonPath("$[0].images").isEmpty())
+                .andExpect(jsonPath("$[0].category.id").value(categoryId.toString()))
+                .andExpect(jsonPath("$[0].category.name").value("Calzado"));
     }
 
     @Test
@@ -77,6 +106,49 @@ class ProductControllerWebTest {
         ArgumentCaptor<ProductRequest> captor = ArgumentCaptor.forClass(ProductRequest.class);
         verify(productService).create(eq(owner), captor.capture());
         assertThat(captor.getValue().images()).hasSize(1);
+    }
+
+    @Test
+    void bindsCategoryFieldsWhenCreatingProduct() throws Exception {
+        UUID owner = UUID.randomUUID();
+        UUID categoryId = UUID.randomUUID();
+        when(productService.create(any(), any())).thenReturn(response());
+
+        mockMvc.perform(multipart("/catalog/products")
+                        .param("name", "Zapatillas")
+                        .param("price", "10.00")
+                        .param("currency", "ARS")
+                        .param("categoryId", categoryId.toString())
+                        .param("categoryName", "Calzado")
+                        .param("ownerAccountId", owner.toString()))
+                .andExpect(status().isCreated());
+
+        ArgumentCaptor<ProductRequest> captor = ArgumentCaptor.forClass(ProductRequest.class);
+        verify(productService).create(eq(owner), captor.capture());
+        assertThat(captor.getValue().categoryId()).isEqualTo(categoryId.toString());
+        assertThat(captor.getValue().categoryName()).isEqualTo("Calzado");
+    }
+
+    @Test
+    void bindsCategoryFieldsWhenUpdatingProduct() throws Exception {
+        UUID owner = UUID.randomUUID();
+        UUID id = UUID.randomUUID();
+        UUID categoryId = UUID.randomUUID();
+        when(productService.update(any(), any(), any())).thenReturn(response());
+
+        mockMvc.perform(multipart(HttpMethod.PUT, "/catalog/products/{id}", id)
+                        .param("name", "Nuevas")
+                        .param("price", "12.00")
+                        .param("currency", "USD")
+                        .param("categoryId", categoryId.toString())
+                        .param("categoryName", "Calzado")
+                        .param("ownerAccountId", owner.toString()))
+                .andExpect(status().isOk());
+
+        ArgumentCaptor<ProductRequest> captor = ArgumentCaptor.forClass(ProductRequest.class);
+        verify(productService).update(eq(owner), eq(id), captor.capture());
+        assertThat(captor.getValue().categoryId()).isEqualTo(categoryId.toString());
+        assertThat(captor.getValue().categoryName()).isEqualTo("Calzado");
     }
 
     @Test
@@ -206,11 +278,13 @@ class ProductControllerWebTest {
 
     private ProductResponse responseWithDescription(String description) {
         return new ProductResponse(UUID.randomUUID(), UUID.randomUUID(), "Zapatillas", description,
-                new BigDecimal("10.00"), Currency.ARS, 3, ProductStage.DRAFT, List.of(), Instant.now(), Instant.now());
+                new BigDecimal("10.00"), Currency.ARS, 3, ProductStage.DRAFT, List.of(), Instant.now(), Instant.now(),
+                null);
     }
 
     private ProductResponse response() {
         return new ProductResponse(UUID.randomUUID(), UUID.randomUUID(), "Zapatillas", null,
-                new BigDecimal("10.00"), Currency.ARS, 3, ProductStage.DRAFT, List.of(), Instant.now(), Instant.now());
+                new BigDecimal("10.00"), Currency.ARS, 3, ProductStage.DRAFT, List.of(), Instant.now(), Instant.now(),
+                null);
     }
 }
