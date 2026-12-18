@@ -6,6 +6,7 @@ import com.friendlyeshop.catalog.model.Product;
 import com.friendlyeshop.catalog.model.ProductImage;
 import com.friendlyeshop.catalog.model.dto.out.CategoryResponse;
 import com.friendlyeshop.catalog.model.dto.out.ProductImageResponse;
+import com.friendlyeshop.catalog.model.dto.out.ProductPageResponse;
 import com.friendlyeshop.catalog.model.dto.out.ProductResponse;
 import com.friendlyeshop.catalog.model.dto.out.PublicationDetailResponse;
 import com.friendlyeshop.catalog.model.dto.out.PublicationPageResponse;
@@ -37,6 +38,15 @@ public class ProductResponseMapper {
 
     public PublicationDetailResponse toPublicationDetail(Product product, List<ProductImage> images) {
         return PublicationDetailResponse.from(product, toImageResponses(images), toCategoryResponse(product));
+    }
+
+    public ProductPageResponse toProductPage(List<Product> products,
+            Map<UUID, List<ProductImage>> imagesByProductId, int page, int size, long totalItems, int totalPages) {
+        List<ProductResponse> items = products.stream()
+                .map(product -> toResponse(product,
+                        imagesByProductId.getOrDefault(product.getId(), List.of())))
+                .toList();
+        return ProductPageResponse.from(items, page, size, totalItems, totalPages);
     }
 
     public PublicationPageResponse toPublicationPage(List<Product> products,

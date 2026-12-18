@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -23,6 +24,7 @@ import com.friendlyeshop.catalog.model.Category;
 import com.friendlyeshop.catalog.model.Product;
 import com.friendlyeshop.catalog.model.enums.ProductStage;
 import com.friendlyeshop.catalog.model.dto.request.ProductRequest;
+import com.friendlyeshop.catalog.model.dto.out.ProductPageResponse;
 import com.friendlyeshop.catalog.model.dto.out.ProductResponse;
 import com.friendlyeshop.catalog.repository.ProductImageRepository;
 import com.friendlyeshop.catalog.repository.ProductRepository;
@@ -32,13 +34,18 @@ import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.domain.Sort.Order;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -112,15 +119,19 @@ class ProductServiceTest {
         UUID owner = UUID.randomUUID();
         Product product = Product.openNew(owner,
                 new ProductDetails("Zapatillas", null, new BigDecimal("5.00"), Currency.ARS, null));
-        Page<Product> page = new PageImpl<>(List.of(product));
+        Page<Product> page = new PageImpl<>(List.of(product), PageRequest.of(0, 24), 1);
         when(productRepository.findByOwnerAccountIdAndDeletedAtIsNull(eq(owner), any(Pageable.class)))
                 .thenReturn(page);
-        lenient().when(productImageRepository.findByProductId(product.getId())).thenReturn(List.of());
+        lenient().when(productImageRepository.findByProductIdIn(List.of(product.getId()))).thenReturn(List.of());
 
-        List<ProductResponse> responses = service.list(owner, null);
+        ProductPageResponse response = service.list(owner, null, null, null);
 
-        assertThat(responses).hasSize(1);
-        assertThat(responses.get(0).ownerAccountId()).isEqualTo(owner);
+        assertThat(response.items()).hasSize(1);
+        assertThat(response.items().get(0).ownerAccountId()).isEqualTo(owner);
+        assertThat(response.page()).isEqualTo(1);
+        assertThat(response.size()).isEqualTo(24);
+        assertThat(response.totalItems()).isEqualTo(1);
+        assertThat(response.totalPages()).isEqualTo(1);
     }
 
     @Test
@@ -129,9 +140,12 @@ class ProductServiceTest {
         when(productRepository.findByOwnerAccountIdAndDeletedAtIsNull(eq(owner), any(Pageable.class)))
                 .thenReturn(Page.empty());
 
-        List<ProductResponse> responses = service.list(owner, null);
+        ProductPageResponse response = service.list(owner, null, null, null);
 
-        assertThat(responses).isEmpty();
+        assertThat(response.items()).isEmpty();
+        assertThat(response.totalItems()).isZero();
+        assertThat(response.totalPages()).isZero();
+        verifyNoInteractions(productImageRepository);
     }
 
     @Test
@@ -141,12 +155,116 @@ class ProductServiceTest {
                         eq(owner), eq("mat"), any(Pageable.class)))
                 .thenReturn(Page.empty());
 
-        List<ProductResponse> responses = service.list(owner, "mat");
+        ProductPageResponse response = service.list(owner, "  mat  ", null, null);
 
-        assertThat(responses).isEmpty();
+        assertThat(response.items()).isEmpty();
         verify(productRepository)
                 .findByOwnerAccountIdAndNameContainingIgnoreCaseAndDeletedAtIsNull(
                         eq(owner), eq("mat"), any(Pageable.class));
+    }
+
+    @Test
+    void usesTheUnfilteredQueryForBlankName() {
+        UUID owner = UUID.randomUUID();
+        when(productRepository.findByOwnerAccountIdAndDeletedAtIsNull(eq(owner), any(Pageable.class)))
+                .thenReturn(Page.empty());
+
+        service.list(owner, "   ", null, null);
+
+        verify(productRepository).findByOwnerAccountIdAndDeletedAtIsNull(eq(owner), any(Pageable.class));
+        verify(productRepository, never())
+                .findByOwnerAccountIdAndNameContainingIgnoreCaseAndDeletedAtIsNull(any(), any(), any());
+    }
+
+    @Test
+    void appliesDefaultPageSizeAndStableSort() {
+        UUID owner = UUID.randomUUID();
+        when(productRepository.findByOwnerAccountIdAndDeletedAtIsNull(eq(owner), any(Pageable.class)))
+                .thenReturn(Page.empty());
+
+        ProductPageResponse response = service.list(owner, null, null, null);
+
+        assertThat(response.page()).isEqualTo(1);
+        assertThat(response.size()).isEqualTo(24);
+        ArgumentCaptor<Pageable> captor = ArgumentCaptor.forClass(Pageable.class);
+        verify(productRepository).findByOwnerAccountIdAndDeletedAtIsNull(eq(owner), captor.capture());
+        assertThat(captor.getValue().getPageNumber()).isZero();
+        assertThat(captor.getValue().getPageSize()).isEqualTo(24);
+        assertThat(captor.getValue().getSort())
+                .isEqualTo(Sort.by(Order.desc("createdAt"), Order.asc("id")));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", " ", "abc", "0", "-3"})
+    void fallsBackToDefaultsForInvalidPaginationValues(String rawValue) {
+        UUID owner = UUID.randomUUID();
+        when(productRepository.findByOwnerAccountIdAndDeletedAtIsNull(eq(owner), any(Pageable.class)))
+                .thenReturn(Page.empty());
+
+        ProductPageResponse response = service.list(owner, null, rawValue, rawValue);
+
+        assertThat(response.page()).isEqualTo(1);
+        assertThat(response.size()).isEqualTo(24);
+    }
+
+    @Test
+    void clipsSizeAboveTheMaximum() {
+        UUID owner = UUID.randomUUID();
+        when(productRepository.findByOwnerAccountIdAndDeletedAtIsNull(eq(owner), any(Pageable.class)))
+                .thenReturn(Page.empty());
+
+        ProductPageResponse response = service.list(owner, null, null, "500");
+
+        assertThat(response.size()).isEqualTo(100);
+    }
+
+    @Test
+    void keepsValidPageAndSize() {
+        UUID owner = UUID.randomUUID();
+        when(productRepository.findByOwnerAccountIdAndDeletedAtIsNull(eq(owner), any(Pageable.class)))
+                .thenReturn(Page.empty());
+
+        ProductPageResponse response = service.list(owner, null, "3", "12");
+
+        assertThat(response.page()).isEqualTo(3);
+        assertThat(response.size()).isEqualTo(12);
+        ArgumentCaptor<Pageable> captor = ArgumentCaptor.forClass(Pageable.class);
+        verify(productRepository).findByOwnerAccountIdAndDeletedAtIsNull(eq(owner), captor.capture());
+        assertThat(captor.getValue().getPageNumber()).isEqualTo(2);
+        assertThat(captor.getValue().getPageSize()).isEqualTo(12);
+    }
+
+    @Test
+    void clampsRequestedPageToTheLastAvailablePage() {
+        UUID owner = UUID.randomUUID();
+        List<Product> lastPageProducts = List.of(
+                Product.openNew(owner, new ProductDetails("Uno", null, new BigDecimal("1.00"), Currency.ARS, null)),
+                Product.openNew(owner, new ProductDetails("Dos", null, new BigDecimal("2.00"), Currency.ARS, null)),
+                Product.openNew(owner, new ProductDetails("Tres", null, new BigDecimal("3.00"), Currency.ARS, null)),
+                Product.openNew(owner, new ProductDetails("Cuatro", null, new BigDecimal("4.00"), Currency.ARS, null)),
+                Product.openNew(owner, new ProductDetails("Cinco", null, new BigDecimal("5.00"), Currency.ARS, null)),
+                Product.openNew(owner, new ProductDetails("Seis", null, new BigDecimal("6.00"), Currency.ARS, null)));
+        when(productRepository.findByOwnerAccountIdAndDeletedAtIsNull(eq(owner), any(Pageable.class)))
+                .thenAnswer(invocation -> {
+                    Pageable requested = invocation.getArgument(1);
+                    return requested.getPageNumber() == 4
+                            ? new PageImpl<Product>(List.of(), requested, 30)
+                            : new PageImpl<>(lastPageProducts, requested, 30);
+                });
+        when(productImageRepository.findByProductIdIn(
+                        lastPageProducts.stream().map(Product::getId).toList()))
+                .thenReturn(List.of());
+
+        ProductPageResponse response = service.list(owner, null, "5", "24");
+
+        ArgumentCaptor<Pageable> captor = ArgumentCaptor.forClass(Pageable.class);
+        verify(productRepository, times(2))
+                .findByOwnerAccountIdAndDeletedAtIsNull(eq(owner), captor.capture());
+        assertThat(captor.getAllValues()).extracting(Pageable::getPageNumber).containsExactly(4, 1);
+        assertThat(response.page()).isEqualTo(2);
+        assertThat(response.totalPages()).isEqualTo(2);
+        assertThat(response.totalItems()).isEqualTo(30);
+        assertThat(response.items()).hasSize(6);
     }
 
     @Test
@@ -156,14 +274,14 @@ class ProductServiceTest {
                 new ProductDetails("Zapatillas", null, new BigDecimal("5.00"), Currency.ARS, null));
         Category category = Category.create(owner, "Calzado");
         product.assignCategory(category);
-        Page<Product> page = new PageImpl<>(List.of(product));
+        Page<Product> page = new PageImpl<>(List.of(product), PageRequest.of(0, 24), 1);
         when(productRepository.findByOwnerAccountIdAndDeletedAtIsNull(eq(owner), any(Pageable.class)))
                 .thenReturn(page);
-        when(productImageRepository.findByProductId(product.getId())).thenReturn(List.of());
+        when(productImageRepository.findByProductIdIn(List.of(product.getId()))).thenReturn(List.of());
 
-        ProductResponse beforeRename = service.list(owner, null).get(0);
+        ProductResponse beforeRename = service.list(owner, null, null, null).items().get(0);
         category.rename("Zapatillas");
-        ProductResponse afterRename = service.list(owner, null).get(0);
+        ProductResponse afterRename = service.list(owner, null, null, null).items().get(0);
 
         assertThat(beforeRename.category()).isNotNull();
         assertThat(beforeRename.category().id()).isEqualTo(category.getId());
