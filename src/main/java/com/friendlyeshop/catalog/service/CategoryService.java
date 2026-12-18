@@ -1,6 +1,5 @@
 package com.friendlyeshop.catalog.service;
 
-import com.friendlyeshop.catalog.exception.CategoryConflictException;
 import com.friendlyeshop.catalog.exception.CategoryNotFoundException;
 import com.friendlyeshop.catalog.exception.InvalidCategoryException;
 import com.friendlyeshop.catalog.model.Category;
@@ -8,13 +7,10 @@ import com.friendlyeshop.catalog.model.dto.request.CategoryOrderItemRequest;
 import com.friendlyeshop.catalog.model.dto.out.CategoryResponse;
 import com.friendlyeshop.catalog.repository.CategoryRepository;
 import com.friendlyeshop.catalog.repository.ProductRepository;
-import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -50,59 +46,84 @@ public class CategoryService {
 
     @Transactional
     public List<CategoryResponse> persist(UUID ownerAccountId, List<CategoryOrderItemRequest> request) {
+        validatePersistRequest(request);
+        List<Category> owned = categoryRepository.findByOwnerAccountIdOrderBySortOrderAscNameAsc(ownerAccountId);
+        Map<UUID, Category> ownedById = owned.stream()
+                .collect(Collectors.toMap(Category::getId, Function.identity()));
+        CategoryPersistValidator validation = new CategoryPersistValidator();
+        List<Category> categories = request.stream()
+                .map(item -> buildPersistedCategory(ownerAccountId, item, ownedById, validation))
+                .toList();
+        removeOmittedCategories(owned, validation);
+        categoryRepository.saveAll(categories);
+        return mapOrderedResponses(categories);
+    }
+
+    private void validatePersistRequest(List<CategoryOrderItemRequest> request) {
         if (request == null) {
             throw new InvalidCategoryException("El orden de las categorías es obligatorio");
         }
-        List<Category> owned = categoryRepository.findByOwnerAccountIdOrderBySortOrderAscNameAsc(ownerAccountId);
-        Map<UUID, Category> byId = owned.stream()
-                .collect(Collectors.toMap(Category::getId, Function.identity()));
-        Set<UUID> seenIds = new HashSet<>();
-        Set<String> seenNames = new HashSet<>();
-        Set<Integer> seenOrders = new HashSet<>();
-        List<Category> upserted = new ArrayList<>();
-        for (CategoryOrderItemRequest item : request) {
-            if (item == null || item.order() == null || item.order() < 1) {
-                throw new InvalidCategoryException("El orden de las categorías es inválido");
-            }
-            String name = normalizeAndValidateName(item.name());
-            if (!seenOrders.add(item.order())) {
-                throw new InvalidCategoryException("El orden contiene posiciones duplicadas");
-            }
-            if (!seenNames.add(name.toLowerCase(Locale.ROOT))) {
-                throw new CategoryConflictException("Ya existe una categoría con ese nombre");
-            }
-            Category category;
-            if (item.id() != null) {
-                category = byId.get(item.id());
-                if (category == null) {
-                    throw new CategoryNotFoundException("La categoría no existe para la cuenta");
-                }
-                if (!seenIds.add(item.id())) {
-                    throw new InvalidCategoryException("El orden contiene categorías duplicadas");
-                }
-                category.rename(name);
-                category.changeSortOrder(item.order());
-            } else {
-                category = Category.create(ownerAccountId, name, item.order());
-            }
-            category.updateColors(
-                    normalizeAndValidateColor(
-                            item.backgroundColor(), "El color de fondo de la categoría es inválido"),
-                    normalizeAndValidateColor(
-                            item.borderColor(), "El color del marco de la categoría es inválido"),
-                    item.backgroundColorEnabled() == null || item.backgroundColorEnabled(),
-                    item.borderColorEnabled() == null || item.borderColorEnabled());
-            upserted.add(category);
+    }
+
+    private Category buildPersistedCategory(UUID ownerAccountId, CategoryOrderItemRequest item,
+            Map<UUID, Category> ownedById, CategoryPersistValidator validation) {
+        validateItemRequiredFields(item);
+        String name = normalizeAndValidateName(item.name());
+        validation.registerOrder(item.order());
+        validation.registerName(name);
+        Category category = resolvePersistedCategory(ownerAccountId, item, name, ownedById, validation);
+        applyCategoryColors(item, category);
+        return category;
+    }
+
+    private void validateItemRequiredFields(CategoryOrderItemRequest item) {
+        if (item == null || item.order() == null || item.order() < 1) {
+            throw new InvalidCategoryException("El orden de las categorías es inválido");
         }
-        List<Category> removed = owned.stream()
-                .filter(category -> !seenIds.contains(category.getId()))
-                .toList();
-        for (Category category : removed) {
-            productRepository.clearCategory(category.getId());
-            categoryRepository.delete(category);
+    }
+
+    private Category resolvePersistedCategory(UUID ownerAccountId, CategoryOrderItemRequest item, String name,
+            Map<UUID, Category> ownedById, CategoryPersistValidator validation) {
+        if (item.id() == null) {
+            return Category.create(ownerAccountId, name, item.order());
         }
-        categoryRepository.saveAll(upserted);
-        return upserted.stream()
+        Category category = ownedById.get(item.id());
+        if (category == null) {
+            throw new CategoryNotFoundException("La categoría no existe para la cuenta");
+        }
+        validation.registerExistingId(item.id());
+        category.rename(name);
+        category.changeSortOrder(item.order());
+        return category;
+    }
+
+    private void applyCategoryColors(CategoryOrderItemRequest item, Category category) {
+        String backgroundColor = normalizeAndValidateColor(
+                item.backgroundColor(), "El color de fondo de la categoría es inválido");
+        String borderColor = normalizeAndValidateColor(
+                item.borderColor(), "El color del marco de la categoría es inválido");
+        category.updateColors(backgroundColor, borderColor,
+                enabledOrDefault(item.backgroundColorEnabled()),
+                enabledOrDefault(item.borderColorEnabled()));
+    }
+
+    private boolean enabledOrDefault(Boolean enabled) {
+        return enabled == null || enabled;
+    }
+
+    private void removeOmittedCategories(List<Category> owned, CategoryPersistValidator validation) {
+        owned.stream()
+                .filter(category -> !validation.isExistingIdSeen(category.getId()))
+                .forEach(this::deleteCategory);
+    }
+
+    private void deleteCategory(Category category) {
+        productRepository.clearCategory(category.getId());
+        categoryRepository.delete(category);
+    }
+
+    private List<CategoryResponse> mapOrderedResponses(List<Category> categories) {
+        return categories.stream()
                 .sorted(Comparator.comparingInt(Category::getSortOrder)
                         .thenComparing(Category::getName, String.CASE_INSENSITIVE_ORDER))
                 .map(CategoryResponse::from)
