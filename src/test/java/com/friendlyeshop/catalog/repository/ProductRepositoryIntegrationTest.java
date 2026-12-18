@@ -85,7 +85,9 @@ class ProductRepositoryIntegrationTest {
         Map<String, Object[]> byName = new HashMap<>();
         categoryColumns.forEach(column -> byName.put((String) column[0], column));
 
-        assertThat(byName).containsKeys("id", "owner_account_id", "name", "created_at", "updated_at");
+        assertThat(byName).containsKeys("id", "owner_account_id", "name", "sort_order",
+                "background_color", "border_color", "background_color_enabled", "border_color_enabled",
+                "created_at", "updated_at");
         assertThat(byName.get("owner_account_id")[1]).isEqualTo("NO");
         assertThat(((Number) byName.get("name")[2]).intValue()).isEqualTo(30);
         assertThat(byName.get("name")[1]).isEqualTo("NO");

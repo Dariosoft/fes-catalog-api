@@ -116,7 +116,9 @@ public class CategoryService {
                     normalizeAndValidateColor(
                             item.backgroundColor(), "El color de fondo de la categoría es inválido"),
                     normalizeAndValidateColor(
-                            item.borderColor(), "El color del marco de la categoría es inválido"));
+                            item.borderColor(), "El color del marco de la categoría es inválido"),
+                    item.backgroundColorEnabled() == null || item.backgroundColorEnabled(),
+                    item.borderColorEnabled() == null || item.borderColorEnabled());
             upserted.add(category);
         }
         List<Category> removed = owned.stream()

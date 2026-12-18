@@ -15,7 +15,7 @@ class CategoryResponseTest {
     @Test
     void mapsCategoryToResponseFields() {
         Category category = Category.create(OWNER, "Zapatillas", 4);
-        category.updateColors("#ffffff", "#123456");
+        category.updateColors("#ffffff", "#123456", false, true);
 
         CategoryResponse response = CategoryResponse.from(category);
 
@@ -24,11 +24,14 @@ class CategoryResponseTest {
         assertThat(response.order()).isEqualTo(4);
         assertThat(response.backgroundColor()).isEqualTo("#ffffff");
         assertThat(response.borderColor()).isEqualTo("#123456");
+        assertThat(response.backgroundColorEnabled()).isFalse();
+        assertThat(response.borderColorEnabled()).isTrue();
     }
 
     @Test
     void exposesContractFields() {
         assertThat(Arrays.stream(CategoryResponse.class.getRecordComponents()).map(component -> component.getName()))
-                .containsExactly("id", "name", "order", "backgroundColor", "borderColor");
+                .containsExactly("id", "name", "order", "backgroundColor", "borderColor",
+                        "backgroundColorEnabled", "borderColorEnabled");
     }
 }

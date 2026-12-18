@@ -5,6 +5,8 @@ CREATE TABLE categories (
     sort_order INTEGER NOT NULL,
     background_color VARCHAR(7) NULL,
     border_color VARCHAR(7) NULL,
+    background_color_enabled BOOLEAN NOT NULL DEFAULT TRUE,
+    border_color_enabled BOOLEAN NOT NULL DEFAULT TRUE,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );

@@ -366,7 +366,8 @@ class CategoryServiceTest {
                 .thenReturn(List.of(first, second));
 
         List<CategoryResponse> responses = service.saveOrder(owner, List.of(
-                new CategoryOrderItemRequest(second.getId(), "Ofertas", 1, "#FFFFFF", "#123456"),
+                new CategoryOrderItemRequest(second.getId(), "Ofertas", 1,
+                        "#FFFFFF", "#123456", false, true),
                 new CategoryOrderItemRequest(first.getId(), "Calzado", 2, "#f8f6f3", "#abcdef")));
 
         assertThat(responses).extracting(CategoryResponse::id)
@@ -379,6 +380,10 @@ class CategoryServiceTest {
                 .containsExactly("#ffffff", "#f8f6f3");
         assertThat(responses).extracting(CategoryResponse::borderColor)
                 .containsExactly("#123456", "#abcdef");
+        assertThat(responses).extracting(CategoryResponse::backgroundColorEnabled)
+                .containsExactly(false, true);
+        assertThat(responses).extracting(CategoryResponse::borderColorEnabled)
+                .containsExactly(true, true);
         verify(categoryRepository).saveAll(List.of(second, first));
     }
 

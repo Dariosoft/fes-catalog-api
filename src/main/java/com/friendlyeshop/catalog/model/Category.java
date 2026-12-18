@@ -34,6 +34,12 @@ public class Category {
     @Column(name = "border_color", length = 7)
     private String borderColor;
 
+    @Column(name = "background_color_enabled", nullable = false)
+    private boolean backgroundColorEnabled = true;
+
+    @Column(name = "border_color_enabled", nullable = false)
+    private boolean borderColorEnabled = true;
+
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 
@@ -65,12 +71,19 @@ public class Category {
     }
 
     public void updateColors(String backgroundColor, String borderColor) {
+        updateColors(backgroundColor, borderColor, backgroundColorEnabled, borderColorEnabled);
+    }
+
+    public void updateColors(String backgroundColor, String borderColor,
+            boolean backgroundColorEnabled, boolean borderColorEnabled) {
         if (backgroundColor != null) {
             this.backgroundColor = backgroundColor;
         }
         if (borderColor != null) {
             this.borderColor = borderColor;
         }
+        this.backgroundColorEnabled = backgroundColorEnabled;
+        this.borderColorEnabled = borderColorEnabled;
     }
 
     public boolean belongsTo(UUID accountId) {

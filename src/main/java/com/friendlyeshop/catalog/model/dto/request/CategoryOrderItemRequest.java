@@ -7,9 +7,16 @@ public record CategoryOrderItemRequest(
         String name,
         Integer order,
         String backgroundColor,
-        String borderColor) {
+        String borderColor,
+        Boolean backgroundColorEnabled,
+        Boolean borderColorEnabled) {
 
     public CategoryOrderItemRequest(UUID id, String name, Integer order) {
-        this(id, name, order, null, null);
+        this(id, name, order, null, null, true, true);
+    }
+
+    public CategoryOrderItemRequest(UUID id, String name, Integer order,
+            String backgroundColor, String borderColor) {
+        this(id, name, order, backgroundColor, borderColor, true, true);
     }
 }

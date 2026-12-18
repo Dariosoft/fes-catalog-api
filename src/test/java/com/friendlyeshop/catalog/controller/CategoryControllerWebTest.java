@@ -116,7 +116,8 @@ class CategoryControllerWebTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("[{\"id\":\"" + secondId
                                 + "\",\"name\":\"Ofertas\",\"order\":1,"
-                                + "\"backgroundColor\":\"#ffffff\",\"borderColor\":\"#123456\"},"
+                                + "\"backgroundColor\":\"#ffffff\",\"borderColor\":\"#123456\","
+                                + "\"backgroundColorEnabled\":false,\"borderColorEnabled\":true},"
                                 + "{\"id\":\"" + firstId
                                 + "\",\"name\":\"Calzado\",\"order\":2}]"))
                 .andExpect(status().isOk())

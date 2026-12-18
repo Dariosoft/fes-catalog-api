@@ -32,18 +32,25 @@ class CategoryTest {
     }
 
     @Test
-    void updatesColorsWhenProvided() {
+    void updatesColorsAndEnabledFlags() {
         Category category = Category.create(OWNER, "Zapatillas");
+
+        assertThat(category.isBackgroundColorEnabled()).isTrue();
+        assertThat(category.isBorderColorEnabled()).isTrue();
 
         category.updateColors("#ffffff", "#d9d3cd");
 
         assertThat(category.getBackgroundColor()).isEqualTo("#ffffff");
         assertThat(category.getBorderColor()).isEqualTo("#d9d3cd");
+        assertThat(category.isBackgroundColorEnabled()).isTrue();
+        assertThat(category.isBorderColorEnabled()).isTrue();
 
-        category.updateColors(null, "#123456");
+        category.updateColors(null, "#123456", false, true);
 
         assertThat(category.getBackgroundColor()).isEqualTo("#ffffff");
         assertThat(category.getBorderColor()).isEqualTo("#123456");
+        assertThat(category.isBackgroundColorEnabled()).isFalse();
+        assertThat(category.isBorderColorEnabled()).isTrue();
     }
 
     @Test
