@@ -30,7 +30,7 @@ class ProductResponseMapperTest {
 
     @Test
     void buildsPublicImageUrl() {
-        Product product = Product.openNew(OWNER,
+        Product product = product(OWNER,
                 new ProductDetails("Zapatillas", null, new BigDecimal("10.00"), Currency.ARS, 4));
         UUID imageId = UUID.randomUUID();
         ProductImage image = ProductImage.of(imageId, product.getId(), "products/a/b", "image/png");
@@ -45,7 +45,7 @@ class ProductResponseMapperTest {
 
     @Test
     void mapsProductWithoutImages() {
-        Product product = Product.openNew(OWNER,
+        Product product = product(OWNER,
                 new ProductDetails("Zapatillas", null, new BigDecimal("10.00"), Currency.USD, null));
 
         ProductResponse response = mapper.toResponse(product, List.of());
@@ -57,7 +57,7 @@ class ProductResponseMapperTest {
 
     @Test
     void mapsPublicationWithPublicImageUrlsOnly() {
-        Product product = Product.openNew(OWNER,
+        Product product = product(OWNER,
                 new ProductDetails("Zapatillas", null, new BigDecimal("10.00"), Currency.USD, 4));
         UUID imageId = UUID.randomUUID();
         ProductImage image = ProductImage.of(imageId, product.getId(), "products/a/b", "image/png");
@@ -69,6 +69,8 @@ class ProductResponseMapperTest {
         assertThat(response.price()).isEqualByComparingTo("10.00");
         assertThat(response.currency()).isEqualTo(Currency.USD);
         assertThat(response.stock()).isEqualTo(4);
+        assertThat(response.slug()).isEqualTo("producto");
+        assertThat(response.publicId()).isEqualTo("7dK2mQ9xPz1A");
         assertThat(response.images()).singleElement().satisfies(publicImage -> {
             assertThat(publicImage.id()).isEqualTo(imageId);
             assertThat(publicImage.url()).isEqualTo("https://api.fes.test/catalog/images/" + imageId);
@@ -77,7 +79,7 @@ class ProductResponseMapperTest {
 
     @Test
     void mapsPublicationWithoutImagesToEmptyList() {
-        Product product = Product.openNew(OWNER,
+        Product product = product(OWNER,
                 new ProductDetails("Zapatillas", null, new BigDecimal("10.00"), Currency.ARS, 1));
 
         PublicationResponse response = mapper.toPublication(product, List.of());
@@ -87,9 +89,9 @@ class ProductResponseMapperTest {
 
     @Test
     void composesPublishedPageKeepingOrderAndTotals() {
-        Product first = Product.openNew(OWNER,
+        Product first = product(OWNER,
                 new ProductDetails("Primero", null, new BigDecimal("1.00"), Currency.ARS, 1));
-        Product second = Product.openNew(OWNER,
+        Product second = product(OWNER,
                 new ProductDetails("Segundo", null, new BigDecimal("2.00"), Currency.ARS, 2));
         UUID imageId = UUID.randomUUID();
         ProductImage image = ProductImage.of(imageId, second.getId(), "products/s/1", "image/png");
@@ -118,7 +120,7 @@ class ProductResponseMapperTest {
 
     @Test
     void includesDescriptionInPanelResponse() {
-        Product product = Product.openNew(OWNER,
+        Product product = product(OWNER,
                 new ProductDetails("Zapatillas", "Café de tueste medio", new BigDecimal("10.00"), Currency.ARS, 4));
 
         ProductResponse response = mapper.toResponse(product, List.of());
@@ -130,7 +132,7 @@ class ProductResponseMapperTest {
 
     @Test
     void mapsNullDescriptionInPanelResponse() {
-        Product product = Product.openNew(OWNER,
+        Product product = product(OWNER,
                 new ProductDetails("Zapatillas", null, new BigDecimal("10.00"), Currency.ARS, 4));
 
         ProductResponse response = mapper.toResponse(product, List.of());
@@ -140,7 +142,7 @@ class ProductResponseMapperTest {
 
     @Test
     void buildsPublicationDetailWithPublicSellerAndImages() {
-        Product product = Product.openNew(OWNER,
+        Product product = product(OWNER,
                 new ProductDetails("Café molido", "Café de tueste medio", new BigDecimal("1234.50"), Currency.ARS,
                         7));
         UUID imageId = UUID.randomUUID();
@@ -155,6 +157,8 @@ class ProductResponseMapperTest {
         assertThat(response.stock()).isEqualTo(7);
         assertThat(response.description()).isEqualTo("Café de tueste medio");
         assertThat(response.sellerAccountId()).isEqualTo(OWNER);
+        assertThat(response.slug()).isEqualTo("producto");
+        assertThat(response.publicId()).isEqualTo("7dK2mQ9xPz1A");
         assertThat(response.images()).singleElement().satisfies(publicImage -> {
             assertThat(publicImage.id()).isEqualTo(imageId);
             assertThat(publicImage.url()).isEqualTo("https://api.fes.test/catalog/images/" + imageId);
@@ -163,7 +167,7 @@ class ProductResponseMapperTest {
 
     @Test
     void mapsPublicationDetailWithoutImagesToEmptyListAndNullDescription() {
-        Product product = Product.openNew(OWNER,
+        Product product = product(OWNER,
                 new ProductDetails("Zapatillas", null, new BigDecimal("10.00"), Currency.USD, null));
 
         PublicationDetailResponse response = mapper.toPublicationDetail(product, List.of());
@@ -175,7 +179,7 @@ class ProductResponseMapperTest {
 
     @Test
     void mapsCategoryInAllThreeResponses() {
-        Product product = Product.openNew(OWNER,
+        Product product = product(OWNER,
                 new ProductDetails("Zapatillas", "Descripción", new BigDecimal("10.00"), Currency.ARS, 4));
         Category category = Category.create(OWNER, "Calzado");
         product.assignCategory(category);
@@ -208,7 +212,7 @@ class ProductResponseMapperTest {
 
     @Test
     void mapsNullCategoryInAllThreeResponses() {
-        Product product = Product.openNew(OWNER,
+        Product product = product(OWNER,
                 new ProductDetails("Zapatillas", null, new BigDecimal("10.00"), Currency.ARS, null));
 
         assertThat(mapper.toResponse(product, List.of()).category()).isNull();
@@ -218,7 +222,7 @@ class ProductResponseMapperTest {
 
     @Test
     void mapsPanelProductPageWithImagesAndTotals() {
-        Product product = Product.openNew(OWNER,
+        Product product = product(OWNER,
                 new ProductDetails("Zapatillas", "Descripción", new BigDecimal("10.00"), Currency.ARS, 4));
         UUID imageId = UUID.randomUUID();
         ProductImage image = ProductImage.of(imageId, product.getId(), "products/a/b", "image/png");
@@ -240,10 +244,10 @@ class ProductResponseMapperTest {
 
     @Test
     void keepsPaginationTotalsWhenItemsHaveAndLackCategory() {
-        Product withCategory = Product.openNew(OWNER,
+        Product withCategory = product(OWNER,
                 new ProductDetails("Con categoria", null, new BigDecimal("1.00"), Currency.ARS, 1));
         withCategory.assignCategory(Category.create(OWNER, "Calzado"));
-        Product withoutCategory = Product.openNew(OWNER,
+        Product withoutCategory = product(OWNER,
                 new ProductDetails("Sin categoria", null, new BigDecimal("2.00"), Currency.ARS, 2));
 
         PublicationPageResponse page = mapper.toPublicationPage(List.of(withCategory, withoutCategory),
@@ -254,5 +258,9 @@ class ProductResponseMapperTest {
         assertThat(page.items().get(0).category()).isEqualTo(
                 new CategoryResponse(withCategory.getCategory().getId(), "Calzado", 1));
         assertThat(page.items().get(1).category()).isNull();
+    }
+
+    private static Product product(UUID owner, ProductDetails details) {
+        return Product.openNew(owner, details, "7dK2mQ9xPz1A", "producto");
     }
 }

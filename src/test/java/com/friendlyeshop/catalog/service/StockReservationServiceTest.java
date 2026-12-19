@@ -282,7 +282,8 @@ class StockReservationServiceTest {
 
     private static Product product(Integer stock, boolean published) {
         Product product = Product.openNew(UUID.randomUUID(),
-                new ProductDetails("Producto", null, new BigDecimal("10.00"), Currency.ARS, stock));
+                new ProductDetails("Producto", null, new BigDecimal("10.00"), Currency.ARS, stock),
+                "7dK2mQ9xPz1A", "producto");
         if (published) {
             product.publish();
         }

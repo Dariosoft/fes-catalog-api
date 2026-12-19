@@ -36,6 +36,7 @@ import java.math.BigDecimal;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -44,6 +45,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
@@ -63,13 +65,20 @@ class PublicationServiceTest {
     @Mock
     private CategoryRepository categoryRepository;
 
+    private static final AtomicInteger PUBLIC_ID_SEQUENCE = new AtomicInteger();
+
+    private static final ProductSlugGenerator SLUG_GENERATOR = new ProductSlugGenerator();
+
     private PublicationService service;
 
     @BeforeEach
     void setUp() {
+        ProductIdentityFactory identityFactory =
+                new ProductIdentityFactory(new ProductPublicIdGenerator(productRepository), SLUG_GENERATOR);
         service = new PublicationService(productRepository, productImageRepository, categoryRepository,
                 new ProductResponseMapper(new CatalogProperties("https://api.fes.test")),
-                new ProductLookup(productRepository));
+                new ProductLookup(productRepository), new PublicationReferenceParser(), identityFactory,
+                new ProductRegistrar(productRepository));
     }
 
     @Test
@@ -138,6 +147,10 @@ class PublicationServiceTest {
         assertThat(pageable.getSort()).isEqualTo(Sort.by(Order.desc("createdAt"), Order.asc("id")));
         assertThat(response.items()).extracting(PublicationResponse::name)
                 .containsExactly("Recien publicado", "Mas antiguo");
+        assertThat(response.items()).extracting(PublicationResponse::slug)
+                .containsExactly("recien-publicado", "mas-antiguo");
+        assertThat(response.items()).extracting(PublicationResponse::publicId)
+                .containsExactly(newest.getPublicId(), older.getPublicId());
         assertThat(response.totalItems()).isEqualTo(30);
         assertThat(response.totalPages()).isEqualTo(2);
         assertThat(response.page()).isEqualTo(1);
@@ -151,6 +164,7 @@ class PublicationServiceTest {
         service.list(null, null, null, null);
 
         verify(productRepository, never()).save(any(Product.class));
+        verify(productRepository, never()).saveAndFlush(any(Product.class));
         verify(productRepository, never()).saveAll(any());
         verify(productRepository, never()).delete(any(Product.class));
         verify(productRepository, never()).deleteById(any(UUID.class));
@@ -296,6 +310,9 @@ class PublicationServiceTest {
                 captor.capture());
         assertThat(captor.getValue().getSort().isSorted()).isFalse();
         assertThat(response.items()).extracting(PublicationResponse::name).containsExactly("Del vendedor");
+        assertThat(response.items()).extracting(PublicationResponse::slug).containsExactly("del-vendedor");
+        assertThat(response.items()).extracting(PublicationResponse::publicId)
+                .containsExactly(product.getPublicId());
         assertThat(response.totalItems()).isEqualTo(1);
         assertThat(response.totalPages()).isEqualTo(1);
         verify(productRepository, never()).findPublished(any(), anyInt(), any());
@@ -427,7 +444,7 @@ class PublicationServiceTest {
     }
 
     private static Product publishedProduct(String name) {
-        Product product = Product.openNew(UUID.randomUUID(),
+        Product product = newProduct(UUID.randomUUID(),
                 new ProductDetails(name, null, new BigDecimal("10.00"), Currency.ARS, 5));
         product.publish();
         return product;
@@ -462,7 +479,7 @@ class PublicationServiceTest {
 
     @Test
     void rejectsPublishingWithoutOwner() {
-        Product product = Product.openNew(null,
+        Product product = newProduct(null,
                 new ProductDetails("Zapatillas", null, new BigDecimal("10.00"), Currency.ARS, null));
         stubFound(product);
 
@@ -506,11 +523,11 @@ class PublicationServiceTest {
     @Test
     void publishesOwnerlessItemsAndAccountDrafts() {
         UUID owner = UUID.randomUUID();
-        Product draft = Product.openNew(owner,
+        Product draft = newProduct(owner,
                 new ProductDetails("Borrador", null, new BigDecimal("5.00"), Currency.ARS, null));
         when(productRepository.findByOwnerAccountIdAndStageAndDeletedAtIsNull(owner, ProductStage.DRAFT))
                 .thenReturn(List.of(draft));
-        lenient().when(productRepository.save(any(Product.class)))
+        lenient().when(productRepository.saveAndFlush(any(Product.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));
         PublishCatalogRequest request = new PublishCatalogRequest(
                 List.of(new PublicationRequest("Nuevo", new BigDecimal("8.00"), Currency.USD, 3)));
@@ -519,6 +536,50 @@ class PublicationServiceTest {
 
         assertThat(response.published()).isEqualTo(2);
         assertThat(draft.getStage()).isEqualTo(ProductStage.PUBLISHED);
+        ArgumentCaptor<Product> captor = ArgumentCaptor.forClass(Product.class);
+        verify(productRepository).saveAndFlush(captor.capture());
+        Product created = captor.getValue();
+        assertThat(created.getOwnerAccountId()).isEqualTo(owner);
+        assertThat(created.getStage()).isEqualTo(ProductStage.PUBLISHED);
+        assertThat(created.getPublicId()).matches("^[0-9A-Za-z]{12}$");
+        assertThat(created.getSlug()).isEqualTo("nuevo");
+    }
+
+    @Test
+    void retriesOwnerlessItemCreationWithNewPublicIdWhenUniqueIndexCollides() {
+        UUID owner = UUID.randomUUID();
+        when(productRepository.findByOwnerAccountIdAndStageAndDeletedAtIsNull(owner, ProductStage.DRAFT))
+                .thenReturn(List.of());
+        when(productRepository.saveAndFlush(any(Product.class)))
+                .thenThrow(new DataIntegrityViolationException(
+                        "duplicate key value violates unique constraint \"products_public_id_unique_idx\""))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+        PublishCatalogRequest request = new PublishCatalogRequest(
+                List.of(new PublicationRequest("Nuevo", new BigDecimal("8.00"), Currency.USD, 3)));
+
+        PublishCatalogResponse response = service.publishCatalog(owner, request);
+
+        assertThat(response.published()).isEqualTo(1);
+        ArgumentCaptor<Product> captor = ArgumentCaptor.forClass(Product.class);
+        verify(productRepository, times(2)).saveAndFlush(captor.capture());
+        Product firstAttempt = captor.getAllValues().get(0);
+        Product secondAttempt = captor.getAllValues().get(1);
+        assertThat(secondAttempt.getPublicId()).matches("^[0-9A-Za-z]{12}$");
+        assertThat(secondAttempt.getPublicId()).isNotEqualTo(firstAttempt.getPublicId());
+        assertThat(secondAttempt.getStage()).isEqualTo(ProductStage.PUBLISHED);
+    }
+
+    @Test
+    void propagatesUnrelatedPersistenceErrorsWhenPublishingOwnerlessItems() {
+        UUID owner = UUID.randomUUID();
+        when(productRepository.saveAndFlush(any(Product.class)))
+                .thenThrow(new DataIntegrityViolationException("another constraint"));
+        PublishCatalogRequest request = new PublishCatalogRequest(
+                List.of(new PublicationRequest("Nuevo", new BigDecimal("8.00"), Currency.USD, 3)));
+
+        assertThatThrownBy(() -> service.publishCatalog(owner, request))
+                .isInstanceOf(DataIntegrityViolationException.class);
+        verify(productRepository, times(1)).saveAndFlush(any(Product.class));
     }
 
     @Test
@@ -542,15 +603,15 @@ class PublicationServiceTest {
     }
 
     @Test
-    void returnsVisiblePublicationDetail() {
+    void returnsVisiblePublicationDetailByPublicId() {
         Product product = publishedProduct("Café molido");
         UUID imageId = UUID.randomUUID();
         ProductImage image = ProductImage.of(imageId, product.getId(), "products/a/b", "image/png");
-        when(productRepository.findPublicById(product.getId(), ProductStage.PUBLISHED, 0))
+        when(productRepository.findPublicByPublicId(product.getPublicId(), ProductStage.PUBLISHED, 0))
                 .thenReturn(Optional.of(product));
         when(productImageRepository.findByProductId(product.getId())).thenReturn(List.of(image));
 
-        PublicationDetailResponse response = service.detail(product.getId());
+        PublicationDetailResponse response = service.detail(product.getPublicId());
 
         assertThat(response.id()).isEqualTo(product.getId());
         assertThat(response.name()).isEqualTo("Café molido");
@@ -558,19 +619,34 @@ class PublicationServiceTest {
         assertThat(response.currency()).isEqualTo(Currency.ARS);
         assertThat(response.stock()).isEqualTo(5);
         assertThat(response.sellerAccountId()).isEqualTo(product.getOwnerAccountId());
+        assertThat(response.slug()).isEqualTo("cafe-molido");
+        assertThat(response.publicId()).isEqualTo(product.getPublicId());
         assertThat(response.images()).singleElement()
                 .satisfies(publicImage -> assertThat(publicImage.url())
                         .isEqualTo("https://api.fes.test/catalog/images/" + imageId));
     }
 
     @Test
-    void returnsNullDescriptionWhenAbsent() {
-        Product product = publishedProduct("Zapatillas");
-        when(productRepository.findPublicById(product.getId(), ProductStage.PUBLISHED, 0))
+    void resolvesSlugPrefixedReferenceByItsPublicIdReturningCurrentSlug() {
+        Product product = publishedProduct("Zapatillas nuevas");
+        when(productRepository.findPublicByPublicId(product.getPublicId(), ProductStage.PUBLISHED, 0))
                 .thenReturn(Optional.of(product));
         when(productImageRepository.findByProductId(product.getId())).thenReturn(List.of());
 
-        PublicationDetailResponse response = service.detail(product.getId());
+        PublicationDetailResponse response = service.detail("zapatillas-viejas-" + product.getPublicId());
+
+        assertThat(response.slug()).isEqualTo("zapatillas-nuevas");
+        assertThat(response.publicId()).isEqualTo(product.getPublicId());
+    }
+
+    @Test
+    void returnsNullDescriptionWhenAbsent() {
+        Product product = publishedProduct("Zapatillas");
+        when(productRepository.findPublicByPublicId(product.getPublicId(), ProductStage.PUBLISHED, 0))
+                .thenReturn(Optional.of(product));
+        when(productImageRepository.findByProductId(product.getId())).thenReturn(List.of());
+
+        PublicationDetailResponse response = service.detail(product.getPublicId());
 
         assertThat(response.description()).isNull();
         assertThat(response.images()).isEmpty();
@@ -578,13 +654,32 @@ class PublicationServiceTest {
 
     @Test
     void throwsNotFoundWhenPublicationDoesNotExistOrIsNotVisible() {
-        UUID id = UUID.randomUUID();
-        when(productRepository.findPublicById(id, ProductStage.PUBLISHED, 0)).thenReturn(Optional.empty());
+        String publicId = "1234567890ab";
+        when(productRepository.findPublicByPublicId(publicId, ProductStage.PUBLISHED, 0))
+                .thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> service.detail(id))
+        assertThatThrownBy(() -> service.detail(publicId))
                 .isInstanceOf(ProductNotFoundException.class)
                 .hasMessage("La publicación no existe");
         verifyNoInteractions(productImageRepository);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", "   ", "550e8400-e29b-41d4-a716-446655440000", "short"})
+    void throwsNotFoundForInvalidReferenceFormats(String ref) {
+        assertThatThrownBy(() -> service.detail(ref))
+                .isInstanceOf(ProductNotFoundException.class)
+                .hasMessage("La publicación no existe");
+        verifyNoInteractions(productRepository, productImageRepository);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"1234567890a$", "slug-", "-1234567890ab", "1234567890abc"})
+    void throwsNotFoundForMalformedReferenceSegments(String ref) {
+        assertThatThrownBy(() -> service.detail(ref))
+                .isInstanceOf(ProductNotFoundException.class)
+                .hasMessage("La publicación no existe");
+        verifyNoInteractions(productRepository, productImageRepository);
     }
 
     @Test
@@ -592,13 +687,13 @@ class PublicationServiceTest {
         Product product = publishedProduct("Café molido");
         Category category = Category.create(product.getOwnerAccountId(), "Bebidas");
         product.assignCategory(category);
-        when(productRepository.findPublicById(product.getId(), ProductStage.PUBLISHED, 0))
+        when(productRepository.findPublicByPublicId(product.getPublicId(), ProductStage.PUBLISHED, 0))
                 .thenReturn(Optional.of(product));
         when(productImageRepository.findByProductId(product.getId())).thenReturn(List.of());
 
-        PublicationDetailResponse beforeRename = service.detail(product.getId());
+        PublicationDetailResponse beforeRename = service.detail(product.getPublicId());
         category.rename("Despensa");
-        PublicationDetailResponse afterRename = service.detail(product.getId());
+        PublicationDetailResponse afterRename = service.detail(product.getPublicId());
 
         assertThat(beforeRename.category()).isNotNull();
         assertThat(beforeRename.category().id()).isEqualTo(category.getId());
@@ -610,13 +705,14 @@ class PublicationServiceTest {
     @Test
     void detailDoesNotInvokeAnyWriteOperation() {
         Product product = publishedProduct("Zapatillas");
-        when(productRepository.findPublicById(product.getId(), ProductStage.PUBLISHED, 0))
+        when(productRepository.findPublicByPublicId(product.getPublicId(), ProductStage.PUBLISHED, 0))
                 .thenReturn(Optional.of(product));
         when(productImageRepository.findByProductId(product.getId())).thenReturn(List.of());
 
-        service.detail(product.getId());
+        service.detail(product.getPublicId());
 
         verify(productRepository, never()).save(any(Product.class));
+        verify(productRepository, never()).saveAndFlush(any(Product.class));
         verify(productRepository, never()).saveAll(any());
         verify(productRepository, never()).delete(any(Product.class));
         verify(productRepository, never()).deleteById(any(UUID.class));
@@ -624,7 +720,12 @@ class PublicationServiceTest {
     }
 
     private Product ownedProduct(String name, BigDecimal price) {
-        return Product.openNew(UUID.randomUUID(), new ProductDetails(name, null, price, Currency.ARS, null));
+        return newProduct(UUID.randomUUID(), new ProductDetails(name, null, price, Currency.ARS, null));
+    }
+
+    private static Product newProduct(UUID ownerAccountId, ProductDetails details) {
+        String publicId = String.format("%012d", PUBLIC_ID_SEQUENCE.incrementAndGet());
+        return Product.openNew(ownerAccountId, details, publicId, SLUG_GENERATOR.fromName(details.name()));
     }
 
     private void stubFound(Product product) {
