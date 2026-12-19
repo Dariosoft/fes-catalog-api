@@ -12,10 +12,6 @@ public class ProductSlugGenerator {
 
     private static final Pattern NON_ALPHANUMERIC = Pattern.compile("[^a-z0-9]+");
 
-    private static final Pattern OUTER_HYPHENS = Pattern.compile("^-+|-+$");
-
-    private static final Pattern TRAILING_HYPHENS = Pattern.compile("-+$");
-
     private static final String FALLBACK_SLUG = "producto";
 
     private static final int MAX_LENGTH = 200;
@@ -28,13 +24,26 @@ public class ProductSlugGenerator {
                 Normalizer.normalize(name, Normalizer.Form.NFD)).replaceAll("");
         String lowerCase = withoutDiacritics.toLowerCase(Locale.ROOT);
         String dashed = NON_ALPHANUMERIC.matcher(lowerCase).replaceAll("-");
-        String trimmed = OUTER_HYPHENS.matcher(dashed).replaceAll("");
-        String truncated = truncatedSlug(trimmed);
+        String truncated = truncatedSlug(trimHyphens(dashed));
         return truncated.isEmpty() ? FALLBACK_SLUG : truncated;
     }
 
     private String truncatedSlug(String slug) {
-        String truncated = slug.length() > MAX_LENGTH ? slug.substring(0, MAX_LENGTH) : slug;
-        return TRAILING_HYPHENS.matcher(truncated).replaceAll("");
+        if (slug.length() <= MAX_LENGTH) {
+            return slug;
+        }
+        return trimHyphens(slug.substring(0, MAX_LENGTH));
+    }
+
+    private static String trimHyphens(String value) {
+        int start = 0;
+        int end = value.length();
+        while (start < end && value.charAt(start) == '-') {
+            start++;
+        }
+        while (end > start && value.charAt(end - 1) == '-') {
+            end--;
+        }
+        return value.substring(start, end);
     }
 }
