@@ -23,6 +23,8 @@ public interface ProductRepository extends JpaRepository<Product, UUID> {
 
     Optional<Product> findByIdAndOwnerAccountIdAndDeletedAtIsNull(UUID id, UUID ownerAccountId);
 
+    boolean existsByPublicId(String publicId);
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select p from Product p where p.id = :id")
     Optional<Product> findByIdForUpdate(@Param("id") UUID id);
@@ -110,20 +112,20 @@ public interface ProductRepository extends JpaRepository<Product, UUID> {
             Pageable pageable);
 
     /**
-     * Returns a single public publication by its identifier, applying the same visibility rules used by
+     * Returns a single public publication by its public identifier, applying the same visibility rules used by
      * {@link #findPublished}: published, not logically deleted, owned by an account and with unknown or
      * positive stock.
      */
     @Query("""
             select p from Product p
-            where p.id = :id
+            where p.publicId = :publicId
               and p.stage = :stage
               and p.deletedAt is null
               and p.ownerAccountId is not null
               and (p.stock is null or p.stock > :minimumStock)
             """)
-    Optional<Product> findPublicById(
-            @Param("id") UUID id,
+    Optional<Product> findPublicByPublicId(
+            @Param("publicId") String publicId,
             @Param("stage") ProductStage stage,
             @Param("minimumStock") int minimumStock);
 

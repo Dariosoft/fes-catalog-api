@@ -17,6 +17,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -41,6 +42,8 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 @Import(StockReservationService.class)
 @Testcontainers
 class StockReservationServiceIntegrationTest {
+
+    private static final AtomicInteger PUBLIC_ID_SEQUENCE = new AtomicInteger();
 
     @Container
     @ServiceConnection
@@ -156,7 +159,8 @@ class StockReservationServiceIntegrationTest {
 
     private Product publishedProduct(int stock) {
         Product product = Product.openNew(UUID.randomUUID(),
-                new ProductDetails("Producto", null, new BigDecimal("10.00"), Currency.ARS, stock));
+                new ProductDetails("Producto", null, new BigDecimal("10.00"), Currency.ARS, stock),
+                String.format("%012d", PUBLIC_ID_SEQUENCE.incrementAndGet()), "producto");
         product.publish();
         return productRepository.saveAndFlush(product);
     }

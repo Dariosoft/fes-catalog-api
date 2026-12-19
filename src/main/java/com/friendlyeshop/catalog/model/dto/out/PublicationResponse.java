@@ -13,7 +13,9 @@ public record PublicationResponse(
         Currency currency,
         Integer stock,
         List<ProductImageResponse> images,
-        CategoryResponse category) {
+        CategoryResponse category,
+        String slug,
+        String publicId) {
     public static PublicationResponse from(Product product, List<ProductImageResponse> images,
             CategoryResponse category) {
         return new PublicationResponse(
@@ -23,6 +25,8 @@ public record PublicationResponse(
                 product.getCurrency(),
                 product.getStock(),
                 images,
-                category);
+                category,
+                product.getSlug(),
+                product.getPublicId());
     }
 }

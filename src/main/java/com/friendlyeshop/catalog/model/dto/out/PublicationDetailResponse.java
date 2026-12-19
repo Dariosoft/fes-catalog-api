@@ -15,7 +15,9 @@ public record PublicationDetailResponse(
         String description,
         UUID sellerAccountId,
         List<ProductImageResponse> images,
-        CategoryResponse category) {
+        CategoryResponse category,
+        String slug,
+        String publicId) {
     public static PublicationDetailResponse from(Product product, List<ProductImageResponse> images,
             CategoryResponse category) {
         return new PublicationDetailResponse(
@@ -27,6 +29,8 @@ public record PublicationDetailResponse(
                 product.getDescription(),
                 product.getOwnerAccountId(),
                 images,
-                category);
+                category,
+                product.getSlug(),
+                product.getPublicId());
     }
 }

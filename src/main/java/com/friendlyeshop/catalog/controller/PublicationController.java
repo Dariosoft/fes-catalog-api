@@ -36,9 +36,9 @@ public class PublicationController {
         return publicationService.list(name, page, size, sellerAccountId);
     }
 
-    @GetMapping("/{id}")
-    public PublicationDetailResponse detail(@PathVariable UUID id) {
-        return publicationService.detail(id);
+    @GetMapping("/{ref}")
+    public PublicationDetailResponse detail(@PathVariable String ref) {
+        return publicationService.detail(ref);
     }
 
     @PostMapping(value = "/publish-catalog", consumes = MediaType.APPLICATION_JSON_VALUE)

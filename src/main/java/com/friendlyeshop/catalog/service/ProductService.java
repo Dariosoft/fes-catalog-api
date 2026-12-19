@@ -40,15 +40,25 @@ public class ProductService {
 
     private final CategoryService categoryService;
 
+    private final ProductIdentityFactory productIdentityFactory;
+
+    private final ProductSlugGenerator productSlugGenerator;
+
+    private final ProductRegistrar productRegistrar;
+
     public ProductService(ProductRepository productRepository, ProductImageRepository productImageRepository,
             ImageStorage imageStorage, ProductResponseMapper responseMapper, ProductLookup productLookup,
-            CategoryService categoryService) {
+            CategoryService categoryService, ProductIdentityFactory productIdentityFactory,
+            ProductSlugGenerator productSlugGenerator, ProductRegistrar productRegistrar) {
         this.productRepository = productRepository;
         this.productImageRepository = productImageRepository;
         this.imageStorage = imageStorage;
         this.responseMapper = responseMapper;
         this.productLookup = productLookup;
         this.categoryService = categoryService;
+        this.productIdentityFactory = productIdentityFactory;
+        this.productSlugGenerator = productSlugGenerator;
+        this.productRegistrar = productRegistrar;
     }
 
     @Transactional
@@ -57,9 +67,8 @@ public class ProductService {
         validateCategoryOwnership(ownerAccountId, request);
         Category category = categoryService.resolveForProduct(
                 ownerAccountId, request.categoryId(), request.categoryName());
-        Product product = Product.openNew(ownerAccountId, ProductDetails.from(request));
-        product.assignCategory(category);
-        productRepository.save(product);
+        Product product = productRegistrar.register(() -> productIdentityFactory.openNew(
+                ownerAccountId, ProductDetails.from(request), category));
         List<ProductImage> images = storeImages(product.getId(), request.images());
         return responseMapper.toResponse(product, images);
     }
@@ -88,7 +97,8 @@ public class ProductService {
         Product product = productLookup.findOwned(ownerAccountId, id);
         Category category = categoryService.resolveForProduct(
                 ownerAccountId, request.categoryId(), request.categoryName());
-        product.update(ProductDetails.from(request));
+        String slug = productSlugGenerator.fromName(request.name());
+        product.update(ProductDetails.from(request), slug);
         product.assignCategory(category);
         List<ProductImage> images = new ArrayList<>(productImageRepository.findByProductId(product.getId()));
         images.addAll(storeImages(product.getId(), request.images()));
