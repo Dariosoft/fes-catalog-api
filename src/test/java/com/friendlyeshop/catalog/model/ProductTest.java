@@ -18,17 +18,29 @@ class ProductTest {
 
     private static final BigDecimal PRICE = new BigDecimal("1200.00");
 
+    private static final String PUBLIC_ID = "7dK2mQ9xPz1A";
+
+    private static final String SLUG = "zapatillas";
+
     @Test
     void isBornAsDraft() {
-        Product product = Product.openNew(OWNER, new ProductDetails("Zapatillas", null, PRICE, Currency.ARS, 10));
+        Product product = newProduct(OWNER, new ProductDetails("Zapatillas", null, PRICE, Currency.ARS, 10));
 
         assertThat(product.getStage()).isEqualTo(ProductStage.DRAFT);
         assertThat(product.isDeleted()).isFalse();
     }
 
     @Test
+    void openNewAssignsPublicIdentity() {
+        Product product = newProduct(OWNER, new ProductDetails("Zapatillas", null, PRICE, Currency.ARS, 10));
+
+        assertThat(product.getPublicId()).isEqualTo(PUBLIC_ID);
+        assertThat(product.getSlug()).isEqualTo(SLUG);
+    }
+
+    @Test
     void publishingRequiresOwner() {
-        Product product = Product.openNew(null, new ProductDetails("Zapatillas", null, PRICE, Currency.ARS, null));
+        Product product = newProduct(null, new ProductDetails("Zapatillas", null, PRICE, Currency.ARS, null));
 
         assertThatThrownBy(product::publish).isInstanceOf(InvalidProductException.class);
         assertThat(product.getStage()).isEqualTo(ProductStage.DRAFT);
@@ -36,7 +48,7 @@ class ProductTest {
 
     @Test
     void publishingRequiresName() {
-        Product product = Product.openNew(OWNER, new ProductDetails("  ", null, PRICE, Currency.ARS, null));
+        Product product = newProduct(OWNER, new ProductDetails("  ", null, PRICE, Currency.ARS, null));
 
         assertThatThrownBy(product::publish).isInstanceOf(InvalidProductException.class);
         assertThat(product.getStage()).isEqualTo(ProductStage.DRAFT);
@@ -44,7 +56,7 @@ class ProductTest {
 
     @Test
     void publishingRequiresPrice() {
-        Product product = Product.openNew(OWNER, new ProductDetails("Zapatillas", null, null, Currency.ARS, null));
+        Product product = newProduct(OWNER, new ProductDetails("Zapatillas", null, null, Currency.ARS, null));
 
         assertThatThrownBy(product::publish).isInstanceOf(InvalidProductException.class);
         assertThat(product.getStage()).isEqualTo(ProductStage.DRAFT);
@@ -52,7 +64,7 @@ class ProductTest {
 
     @Test
     void publishesWithOwnerNameAndPrice() {
-        Product product = Product.openNew(OWNER, new ProductDetails("Zapatillas", null, PRICE, Currency.ARS, null));
+        Product product = newProduct(OWNER, new ProductDetails("Zapatillas", null, PRICE, Currency.ARS, null));
 
         product.publish();
 
@@ -61,7 +73,7 @@ class ProductTest {
 
     @Test
     void unpublishingKeepsOwner() {
-        Product product = Product.openNew(OWNER, new ProductDetails("Zapatillas", null, PRICE, Currency.ARS, null));
+        Product product = newProduct(OWNER, new ProductDetails("Zapatillas", null, PRICE, Currency.ARS, null));
         product.publish();
 
         product.unpublish();
@@ -72,7 +84,7 @@ class ProductTest {
 
     @Test
     void logicalDeletionMarksDeletedAt() {
-        Product product = Product.openNew(OWNER, new ProductDetails("Zapatillas", null, PRICE, Currency.ARS, null));
+        Product product = newProduct(OWNER, new ProductDetails("Zapatillas", null, PRICE, Currency.ARS, null));
         Instant now = Instant.parse("2026-10-01T12:00:00Z");
 
         product.deleteLogically(now);
@@ -83,7 +95,7 @@ class ProductTest {
 
     @Test
     void belongsToMatchesOwner() {
-        Product product = Product.openNew(OWNER, new ProductDetails("Zapatillas", null, PRICE, Currency.ARS, null));
+        Product product = newProduct(OWNER, new ProductDetails("Zapatillas", null, PRICE, Currency.ARS, null));
 
         assertThat(product.belongsTo(OWNER)).isTrue();
         assertThat(product.belongsTo(UUID.randomUUID())).isFalse();
@@ -91,28 +103,28 @@ class ProductTest {
 
     @Test
     void normalizesAbsentDescriptionToNull() {
-        Product product = Product.openNew(OWNER, new ProductDetails("Zapatillas", null, PRICE, Currency.ARS, null));
+        Product product = newProduct(OWNER, new ProductDetails("Zapatillas", null, PRICE, Currency.ARS, null));
 
         assertThat(product.getDescription()).isNull();
     }
 
     @Test
     void normalizesBlankDescriptionToNull() {
-        Product product = Product.openNew(OWNER, new ProductDetails("Zapatillas", "   ", PRICE, Currency.ARS, null));
+        Product product = newProduct(OWNER, new ProductDetails("Zapatillas", "   ", PRICE, Currency.ARS, null));
 
         assertThat(product.getDescription()).isNull();
     }
 
     @Test
     void normalizesEmptyDescriptionToNull() {
-        Product product = Product.openNew(OWNER, new ProductDetails("Zapatillas", "", PRICE, Currency.ARS, null));
+        Product product = newProduct(OWNER, new ProductDetails("Zapatillas", "", PRICE, Currency.ARS, null));
 
         assertThat(product.getDescription()).isNull();
     }
 
     @Test
     void keepsDescriptionContentAndAccents() {
-        Product product = Product.openNew(OWNER,
+        Product product = newProduct(OWNER,
                 new ProductDetails("Zapatillas", "Café de tueste medio", PRICE, Currency.ARS, null));
 
         assertThat(product.getDescription()).isEqualTo("Café de tueste medio");
@@ -120,7 +132,7 @@ class ProductTest {
 
     @Test
     void stripsSurroundingWhitespaceFromDescription() {
-        Product product = Product.openNew(OWNER,
+        Product product = newProduct(OWNER,
                 new ProductDetails("Zapatillas", "  Café  ", PRICE, Currency.ARS, null));
 
         assertThat(product.getDescription()).isEqualTo("Café");
@@ -128,26 +140,56 @@ class ProductTest {
 
     @Test
     void updateNormalizesAndPreservesDescription() {
-        Product product = Product.openNew(OWNER, new ProductDetails("Zapatillas", "Vieja", PRICE, Currency.ARS, null));
+        Product product = newProduct(OWNER, new ProductDetails("Zapatillas", "Vieja", PRICE, Currency.ARS, null));
 
         product.update(
-                new ProductDetails("Nuevas", "  Nueva descripción con acentos: ñandú  ", PRICE, Currency.USD, 2));
+                new ProductDetails("Nuevas", "  Nueva descripción con acentos: ñandú  ", PRICE, Currency.USD, 2),
+                "nuevas");
 
         assertThat(product.getDescription()).isEqualTo("Nueva descripción con acentos: ñandú");
+        assertThat(product.getSlug()).isEqualTo("nuevas");
     }
 
     @Test
     void updateBlanksDescriptionToNull() {
-        Product product = Product.openNew(OWNER, new ProductDetails("Zapatillas", "Algo", PRICE, Currency.ARS, null));
+        Product product = newProduct(OWNER, new ProductDetails("Zapatillas", "Algo", PRICE, Currency.ARS, null));
 
-        product.update(new ProductDetails("Nuevas", "   ", PRICE, Currency.USD, 2));
+        product.update(new ProductDetails("Nuevas", "   ", PRICE, Currency.USD, 2), "nuevas");
 
         assertThat(product.getDescription()).isNull();
     }
 
     @Test
+    void updateChangesSlugOnlyWhenNameChanges() {
+        Product product = newProduct(OWNER, new ProductDetails("Zapatillas", null, PRICE, Currency.ARS, null));
+
+        product.update(new ProductDetails("Zapatillas", "Nueva", PRICE, Currency.USD, 2), "otro-slug");
+        assertThat(product.getSlug()).isEqualTo(SLUG);
+
+        product.update(new ProductDetails("Botines", "Nueva", PRICE, Currency.USD, 2), "botines");
+        assertThat(product.getSlug()).isEqualTo("botines");
+    }
+
+    @Test
+    void identityStaysUnchangedAcrossLifecycleOperations() {
+        Product product = newProduct(OWNER, new ProductDetails("Zapatillas", null, PRICE, Currency.ARS, 3));
+        Category category = Category.create(OWNER, "Calzado");
+
+        product.publish();
+        product.unpublish();
+        product.takeOwnership(UUID.randomUUID());
+        product.assignCategory(category);
+        product.reserve(2);
+        product.release(1);
+        product.update(new ProductDetails("Botines", null, PRICE, Currency.ARS, 2), "botines");
+        product.deleteLogically(Instant.now());
+
+        assertThat(product.getPublicId()).isEqualTo(PUBLIC_ID);
+    }
+
+    @Test
     void publishingAndUnpublishingKeepDescription() {
-        Product product = Product.openNew(OWNER,
+        Product product = newProduct(OWNER,
                 new ProductDetails("Zapatillas", "Descripción estable", PRICE, Currency.ARS, null));
 
         product.publish();
@@ -159,7 +201,7 @@ class ProductTest {
 
     @Test
     void publishedProductIsReservable() {
-        Product product = Product.openNew(OWNER, new ProductDetails("Zapatillas", null, PRICE, Currency.ARS, 3));
+        Product product = newProduct(OWNER, new ProductDetails("Zapatillas", null, PRICE, Currency.ARS, 3));
         product.publish();
 
         assertThat(product.isReservable()).isTrue();
@@ -167,14 +209,14 @@ class ProductTest {
 
     @Test
     void draftProductIsNotReservable() {
-        Product product = Product.openNew(OWNER, new ProductDetails("Zapatillas", null, PRICE, Currency.ARS, 3));
+        Product product = newProduct(OWNER, new ProductDetails("Zapatillas", null, PRICE, Currency.ARS, 3));
 
         assertThat(product.isReservable()).isFalse();
     }
 
     @Test
     void deletedProductIsNotReservable() {
-        Product product = Product.openNew(OWNER, new ProductDetails("Zapatillas", null, PRICE, Currency.ARS, 3));
+        Product product = newProduct(OWNER, new ProductDetails("Zapatillas", null, PRICE, Currency.ARS, 3));
         product.publish();
         product.deleteLogically(Instant.now());
 
@@ -183,7 +225,7 @@ class ProductTest {
 
     @Test
     void unknownStockCoversAnyQuantity() {
-        Product product = Product.openNew(OWNER, new ProductDetails("Zapatillas", null, PRICE, Currency.ARS, null));
+        Product product = newProduct(OWNER, new ProductDetails("Zapatillas", null, PRICE, Currency.ARS, null));
 
         assertThat(product.canCover(1)).isTrue();
         assertThat(product.canCover(Integer.MAX_VALUE)).isTrue();
@@ -191,7 +233,7 @@ class ProductTest {
 
     @Test
     void knownStockCoversOnlyUpToAvailableUnits() {
-        Product product = Product.openNew(OWNER, new ProductDetails("Zapatillas", null, PRICE, Currency.ARS, 5));
+        Product product = newProduct(OWNER, new ProductDetails("Zapatillas", null, PRICE, Currency.ARS, 5));
 
         assertThat(product.canCover(4)).isTrue();
         assertThat(product.canCover(5)).isTrue();
@@ -200,7 +242,7 @@ class ProductTest {
 
     @Test
     void assignsReplacesAndClearsCategory() {
-        Product product = Product.openNew(OWNER, new ProductDetails("Zapatillas", null, PRICE, Currency.ARS, 3));
+        Product product = newProduct(OWNER, new ProductDetails("Zapatillas", null, PRICE, Currency.ARS, 3));
         Category first = Category.create(OWNER, "Zapatillas");
         Category second = Category.create(OWNER, "Calzado");
 
@@ -218,7 +260,7 @@ class ProductTest {
 
     @Test
     void reservingReducesStock() {
-        Product product = Product.openNew(OWNER, new ProductDetails("Zapatillas", null, PRICE, Currency.ARS, 5));
+        Product product = newProduct(OWNER, new ProductDetails("Zapatillas", null, PRICE, Currency.ARS, 5));
 
         product.reserve(3);
 
@@ -227,7 +269,7 @@ class ProductTest {
 
     @Test
     void reservingUnknownStockKeepsItUnlimited() {
-        Product product = Product.openNew(OWNER, new ProductDetails("Zapatillas", null, PRICE, Currency.ARS, null));
+        Product product = newProduct(OWNER, new ProductDetails("Zapatillas", null, PRICE, Currency.ARS, null));
 
         product.reserve(3);
 
@@ -236,9 +278,13 @@ class ProductTest {
 
     @Test
     void reservingMoreThanAvailableFailsWithoutChangingStock() {
-        Product product = Product.openNew(OWNER, new ProductDetails("Zapatillas", null, PRICE, Currency.ARS, 2));
+        Product product = newProduct(OWNER, new ProductDetails("Zapatillas", null, PRICE, Currency.ARS, 2));
 
         assertThatThrownBy(() -> product.reserve(3)).isInstanceOf(IllegalStateException.class);
         assertThat(product.getStock()).isEqualTo(2);
+    }
+
+    private static Product newProduct(UUID owner, ProductDetails details) {
+        return Product.openNew(owner, details, PUBLIC_ID, SLUG);
     }
 }

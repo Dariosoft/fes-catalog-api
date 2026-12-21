@@ -40,6 +40,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
@@ -68,8 +69,12 @@ class ProductServiceTest {
     @BeforeEach
     void setUp() {
         ProductResponseMapper mapper = new ProductResponseMapper(new CatalogProperties("https://api.fes.test"));
+        ProductSlugGenerator slugGenerator = new ProductSlugGenerator();
+        ProductIdentityFactory identityFactory =
+                new ProductIdentityFactory(new ProductPublicIdGenerator(productRepository), slugGenerator);
         service = new ProductService(productRepository, productImageRepository, imageStorage, mapper,
-                new ProductLookup(productRepository), categoryService);
+                new ProductLookup(productRepository), categoryService, identityFactory, slugGenerator,
+                new ProductRegistrar(productRepository));
     }
 
     @Test
@@ -84,6 +89,10 @@ class ProductServiceTest {
         assertThat(response.stage()).isEqualTo(ProductStage.DRAFT);
         assertThat(response.images()).hasSize(1);
         assertThat(imageStorage.storedCount).isEqualTo(1);
+        ArgumentCaptor<Product> captor = ArgumentCaptor.forClass(Product.class);
+        verify(productRepository).saveAndFlush(captor.capture());
+        assertThat(captor.getValue().getPublicId()).matches("^[0-9A-Za-z]{12}$");
+        assertThat(captor.getValue().getSlug()).isEqualTo("zapatillas");
     }
 
     @Test
@@ -117,7 +126,7 @@ class ProductServiceTest {
     @Test
     void listsOwnedProducts() {
         UUID owner = UUID.randomUUID();
-        Product product = Product.openNew(owner,
+        Product product = newProduct(owner,
                 new ProductDetails("Zapatillas", null, new BigDecimal("5.00"), Currency.ARS, null));
         Page<Product> page = new PageImpl<>(List.of(product), PageRequest.of(0, 24), 1);
         when(productRepository.findByOwnerAccountIdAndDeletedAtIsNull(eq(owner), any(Pageable.class)))
@@ -238,12 +247,12 @@ class ProductServiceTest {
     void clampsRequestedPageToTheLastAvailablePage() {
         UUID owner = UUID.randomUUID();
         List<Product> lastPageProducts = List.of(
-                Product.openNew(owner, new ProductDetails("Uno", null, new BigDecimal("1.00"), Currency.ARS, null)),
-                Product.openNew(owner, new ProductDetails("Dos", null, new BigDecimal("2.00"), Currency.ARS, null)),
-                Product.openNew(owner, new ProductDetails("Tres", null, new BigDecimal("3.00"), Currency.ARS, null)),
-                Product.openNew(owner, new ProductDetails("Cuatro", null, new BigDecimal("4.00"), Currency.ARS, null)),
-                Product.openNew(owner, new ProductDetails("Cinco", null, new BigDecimal("5.00"), Currency.ARS, null)),
-                Product.openNew(owner, new ProductDetails("Seis", null, new BigDecimal("6.00"), Currency.ARS, null)));
+                newProduct(owner, new ProductDetails("Uno", null, new BigDecimal("1.00"), Currency.ARS, null)),
+                newProduct(owner, new ProductDetails("Dos", null, new BigDecimal("2.00"), Currency.ARS, null)),
+                newProduct(owner, new ProductDetails("Tres", null, new BigDecimal("3.00"), Currency.ARS, null)),
+                newProduct(owner, new ProductDetails("Cuatro", null, new BigDecimal("4.00"), Currency.ARS, null)),
+                newProduct(owner, new ProductDetails("Cinco", null, new BigDecimal("5.00"), Currency.ARS, null)),
+                newProduct(owner, new ProductDetails("Seis", null, new BigDecimal("6.00"), Currency.ARS, null)));
         when(productRepository.findByOwnerAccountIdAndDeletedAtIsNull(eq(owner), any(Pageable.class)))
                 .thenAnswer(invocation -> {
                     Pageable requested = invocation.getArgument(1);
@@ -270,7 +279,7 @@ class ProductServiceTest {
     @Test
     void listReturnsCategoryReflectingRenamesWithoutWrites() {
         UUID owner = UUID.randomUUID();
-        Product product = Product.openNew(owner,
+        Product product = newProduct(owner,
                 new ProductDetails("Zapatillas", null, new BigDecimal("5.00"), Currency.ARS, null));
         Category category = Category.create(owner, "Calzado");
         product.assignCategory(category);
@@ -297,7 +306,7 @@ class ProductServiceTest {
     @Test
     void updatesOwnedProduct() {
         UUID owner = UUID.randomUUID();
-        Product product = Product.openNew(owner,
+        Product product = newProduct(owner,
                 new ProductDetails("Viejo", null, new BigDecimal("5.00"), Currency.ARS, 1));
         when(productRepository.findByIdAndOwnerAccountIdAndDeletedAtIsNull(product.getId(), owner))
                 .thenReturn(Optional.of(product));
@@ -310,12 +319,63 @@ class ProductServiceTest {
         assertThat(response.name()).isEqualTo("Nuevo");
         assertThat(response.currency()).isEqualTo(Currency.USD);
         assertThat(response.stock()).isEqualTo(2);
+        assertThat(product.getSlug()).isEqualTo("nuevo");
+        assertThat(product.getPublicId()).isEqualTo("7dK2mQ9xPz1A");
+    }
+
+    @Test
+    void updateKeepsSlugAndPublicIdWhenNameDoesNotChange() {
+        UUID owner = UUID.randomUUID();
+        Product product = newProduct(owner,
+                new ProductDetails("Zapatillas", null, new BigDecimal("5.00"), Currency.ARS, 1));
+        when(productRepository.findByIdAndOwnerAccountIdAndDeletedAtIsNull(product.getId(), owner))
+                .thenReturn(Optional.of(product));
+        lenient().when(productImageRepository.findByProductId(product.getId())).thenReturn(List.of());
+
+        service.update(owner, product.getId(),
+                new ProductRequest("Zapatillas", null, new BigDecimal("9.00"), Currency.USD, 2, List.of(),
+                        null, null));
+
+        assertThat(product.getSlug()).isEqualTo("producto");
+        assertThat(product.getPublicId()).isEqualTo("7dK2mQ9xPz1A");
+    }
+
+    @Test
+    void retriesCreationWithNewPublicIdWhenUniqueIndexCollides() {
+        UUID owner = UUID.randomUUID();
+        when(productRepository.saveAndFlush(any(Product.class)))
+                .thenThrow(new DataIntegrityViolationException(
+                        "duplicate key value violates unique constraint \"products_public_id_unique_idx\""))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        ProductResponse response = service.create(owner, form(List.of()));
+
+        ArgumentCaptor<Product> captor = ArgumentCaptor.forClass(Product.class);
+        verify(productRepository, times(2)).saveAndFlush(captor.capture());
+        List<Product> attempts = captor.getAllValues();
+        assertThat(attempts).hasSize(2);
+        assertThat(attempts.get(0).getPublicId()).matches("^[0-9A-Za-z]{12}$");
+        assertThat(attempts.get(1).getPublicId()).matches("^[0-9A-Za-z]{12}$");
+        assertThat(attempts.get(1).getPublicId()).isNotEqualTo(attempts.get(0).getPublicId());
+        assertThat(response.name()).isEqualTo("Zapatillas");
+    }
+
+    @Test
+    void propagatesUnrelatedPersistenceErrorsWithoutRetrying() {
+        UUID owner = UUID.randomUUID();
+        when(productRepository.saveAndFlush(any(Product.class)))
+                .thenThrow(new DataIntegrityViolationException("another constraint"));
+
+        assertThatThrownBy(() -> service.create(owner, form(List.of())))
+                .isInstanceOf(DataIntegrityViolationException.class)
+                .hasMessageContaining("another constraint");
+        verify(productRepository, times(1)).saveAndFlush(any(Product.class));
     }
 
     @Test
     void deletesLogicallyOwnedProduct() {
         UUID owner = UUID.randomUUID();
-        Product product = Product.openNew(owner,
+        Product product = newProduct(owner,
                 new ProductDetails("Zapatillas", null, new BigDecimal("5.00"), Currency.ARS, null));
         when(productRepository.findByIdAndOwnerAccountIdAndDeletedAtIsNull(product.getId(), owner))
                 .thenReturn(Optional.of(product));
@@ -355,7 +415,7 @@ class ProductServiceTest {
         service.create(owner, formWithCategory(category.getId().toString(), null));
 
         ArgumentCaptor<Product> captor = ArgumentCaptor.forClass(Product.class);
-        verify(productRepository).save(captor.capture());
+        verify(productRepository).saveAndFlush(captor.capture());
         assertThat(captor.getValue().getCategory()).isSameAs(category);
     }
 
@@ -369,7 +429,7 @@ class ProductServiceTest {
         service.create(owner, formWithCategory(null, "Calzado"));
 
         ArgumentCaptor<Product> captor = ArgumentCaptor.forClass(Product.class);
-        verify(productRepository).save(captor.capture());
+        verify(productRepository).saveAndFlush(captor.capture());
         assertThat(captor.getValue().getCategory()).isSameAs(category);
     }
 
@@ -385,7 +445,7 @@ class ProductServiceTest {
 
         verify(categoryService).resolveForProduct(owner, categoryId.toString(), "Calzado");
         ArgumentCaptor<Product> captor = ArgumentCaptor.forClass(Product.class);
-        verify(productRepository).save(captor.capture());
+        verify(productRepository).saveAndFlush(captor.capture());
         assertThat(captor.getValue().getCategory()).isSameAs(category);
     }
 
@@ -398,7 +458,7 @@ class ProductServiceTest {
         service.create(owner, formWithCategory("unknown", "Zapatillas"));
 
         ArgumentCaptor<Product> captor = ArgumentCaptor.forClass(Product.class);
-        verify(productRepository).save(captor.capture());
+        verify(productRepository).saveAndFlush(captor.capture());
         assertThat(captor.getValue().getCategory()).isNull();
     }
 
@@ -410,7 +470,7 @@ class ProductServiceTest {
         service.create(null, formWithCategory(null, null));
 
         ArgumentCaptor<Product> captor = ArgumentCaptor.forClass(Product.class);
-        verify(productRepository).save(captor.capture());
+        verify(productRepository).saveAndFlush(captor.capture());
         assertThat(captor.getValue().getOwnerAccountId()).isNull();
         assertThat(captor.getValue().getCategory()).isNull();
     }
@@ -422,7 +482,7 @@ class ProductServiceTest {
 
         service.create(null, formWithCategory("  ", "   "));
 
-        verify(productRepository).save(any(Product.class));
+        verify(productRepository).saveAndFlush(any(Product.class));
     }
 
     @Test
@@ -446,7 +506,7 @@ class ProductServiceTest {
     @Test
     void updatesProductWithResolvedCategory() {
         UUID owner = UUID.randomUUID();
-        Product product = Product.openNew(owner,
+        Product product = newProduct(owner,
                 new ProductDetails("Viejo", null, new BigDecimal("5.00"), Currency.ARS, 1));
         Category category = Category.create(owner, "Zapatillas");
         when(productRepository.findByIdAndOwnerAccountIdAndDeletedAtIsNull(product.getId(), owner))
@@ -463,7 +523,7 @@ class ProductServiceTest {
     @Test
     void updatesProductClearingCategoryWhenNoCategoryDataArrives() {
         UUID owner = UUID.randomUUID();
-        Product product = Product.openNew(owner,
+        Product product = newProduct(owner,
                 new ProductDetails("Viejo", null, new BigDecimal("5.00"), Currency.ARS, 1));
         product.assignCategory(Category.create(owner, "Zapatillas"));
         when(productRepository.findByIdAndOwnerAccountIdAndDeletedAtIsNull(product.getId(), owner))
@@ -480,7 +540,7 @@ class ProductServiceTest {
     @Test
     void updatesProductReplacingCategoryWithNullForInvalidCategoryIdWithoutError() {
         UUID owner = UUID.randomUUID();
-        Product product = Product.openNew(owner,
+        Product product = newProduct(owner,
                 new ProductDetails("Viejo", null, new BigDecimal("5.00"), Currency.ARS, 1));
         product.assignCategory(Category.create(owner, "Zapatillas"));
         when(productRepository.findByIdAndOwnerAccountIdAndDeletedAtIsNull(product.getId(), owner))
@@ -506,8 +566,13 @@ class ProductServiceTest {
     }
 
     private void stubSaves() {
-        lenient().when(productRepository.save(any(Product.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        lenient().when(productRepository.saveAndFlush(any(Product.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
         lenient().when(productImageRepository.saveAll(any())).thenAnswer(invocation -> invocation.getArgument(0));
+    }
+
+    private static Product newProduct(UUID owner, ProductDetails details) {
+        return Product.openNew(owner, details, "7dK2mQ9xPz1A", "producto");
     }
 
     private ProductRequest form(List<MultipartFile> images) {

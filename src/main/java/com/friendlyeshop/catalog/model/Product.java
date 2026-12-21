@@ -38,6 +38,12 @@ public class Product {
     @Column(name = "name", nullable = false, length = 200)
     private String name;
 
+    @Column(name = "public_id", nullable = false, length = 12)
+    private String publicId;
+
+    @Column(name = "slug", nullable = false, length = 200)
+    private String slug;
+
     @Column(name = "description", length = 1000)
     private String description;
 
@@ -75,11 +81,13 @@ public class Product {
     protected Product() {
     }
 
-    public static Product openNew(UUID ownerAccountId, ProductDetails details) {
+    public static Product openNew(UUID ownerAccountId, ProductDetails details, String publicId, String slug) {
         Product product = new Product();
         product.id = UUID.randomUUID();
         product.ownerAccountId = ownerAccountId;
         product.name = details.name();
+        product.publicId = publicId;
+        product.slug = slug;
         product.description = normalizeDescription(details.description());
         product.price = details.price();
         product.currency = details.currency();
@@ -88,12 +96,16 @@ public class Product {
         return product;
     }
 
-    public void update(ProductDetails details) {
+    public void update(ProductDetails details, String slug) {
+        boolean nameChanged = !Objects.equals(this.name, details.name());
         this.name = details.name();
         this.price = details.price();
         this.currency = details.currency();
         this.stock = details.stock();
         this.description = normalizeDescription(details.description());
+        if (nameChanged) {
+            this.slug = slug;
+        }
     }
 
     private static String normalizeDescription(String description) {

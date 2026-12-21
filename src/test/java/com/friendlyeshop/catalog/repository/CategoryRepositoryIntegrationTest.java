@@ -13,6 +13,7 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
@@ -30,6 +31,8 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 @ImportAutoConfiguration(FlywayAutoConfiguration.class)
 @Testcontainers
 class CategoryRepositoryIntegrationTest {
+
+    private static final AtomicInteger PUBLIC_ID_SEQUENCE = new AtomicInteger();
 
     @Container
     @ServiceConnection
@@ -126,14 +129,14 @@ class CategoryRepositoryIntegrationTest {
     void clearCategoryLeavesProductsWithoutCategoryAndPreservesOtherColumns() {
         UUID owner = UUID.randomUUID();
         Category category = categoryRepository.saveAndFlush(Category.create(owner, "Zapatillas"));
-        Product first = Product.openNew(owner,
+        Product first = product(owner,
                 new ProductDetails("Primero", "Descripción", new BigDecimal("10.00"), Currency.ARS, 3));
         first.publish();
         first.assignCategory(category);
-        Product second = Product.openNew(owner,
+        Product second = product(owner,
                 new ProductDetails("Segundo", null, new BigDecimal("20.00"), Currency.USD, 5));
         second.assignCategory(category);
-        Product untouched = Product.openNew(owner,
+        Product untouched = product(owner,
                 new ProductDetails("Sin categoria", null, new BigDecimal("30.00"), Currency.ARS, 1));
         productRepository.saveAllAndFlush(List.of(first, second, untouched));
         entityManager.clear();
@@ -163,7 +166,7 @@ class CategoryRepositoryIntegrationTest {
     void clearCategoryKeepsDeletedAtWhenClearingCategory() {
         UUID owner = UUID.randomUUID();
         Category category = categoryRepository.saveAndFlush(Category.create(owner, "Zapatillas"));
-        Product product = Product.openNew(owner,
+        Product product = product(owner,
                 new ProductDetails("Borrado", null, new BigDecimal("10.00"), Currency.ARS, 1));
         Instant deletedAt = Instant.parse("2026-10-01T12:00:00Z");
         product.assignCategory(category);
@@ -177,5 +180,10 @@ class CategoryRepositoryIntegrationTest {
         Product reloaded = productRepository.findById(product.getId()).orElseThrow();
         assertThat(reloaded.getCategory()).isNull();
         assertThat(reloaded.getDeletedAt()).isEqualTo(deletedAt);
+    }
+
+    private static Product product(UUID owner, ProductDetails details) {
+        String publicId = String.format("%012d", PUBLIC_ID_SEQUENCE.incrementAndGet());
+        return Product.openNew(owner, details, publicId, "producto");
     }
 }

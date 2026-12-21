@@ -25,7 +25,8 @@ class PublicationPageResponseTest {
         PublicationPageResponse response = new PublicationPageResponse(
                 List.of(new PublicationResponse(productId, "Café molido 500 g", new BigDecimal("1234.50"),
                         Currency.ARS, 7, List.of(new ProductImageResponse(imageId,
-                                "https://api.fes.test/catalog/images/" + imageId)), null)),
+                                "https://api.fes.test/catalog/images/" + imageId)), null,
+                        "cafe-molido-500-g", "7dK2mQ9xPz1A")),
                 1, 24, 57, 3);
 
         String json = jsonMapper.writeValueAsString(response);
@@ -39,7 +40,9 @@ class PublicationPageResponseTest {
                     "currency": "ARS",
                     "stock": 7,
                     "images": [{"id": "%s", "url": "https://api.fes.test/catalog/images/%s"}],
-                    "category": null
+                    "category": null,
+                    "slug": "cafe-molido-500-g",
+                    "publicId": "7dK2mQ9xPz1A"
                   }],
                   "page": 1,
                   "size": 24,

@@ -52,6 +52,7 @@ class ProductReleaseTest {
     }
 
     private Product productWithStock(Integer stock) {
-        return Product.openNew(OWNER, new ProductDetails("Zapatillas", null, PRICE, Currency.ARS, stock));
+        return Product.openNew(OWNER, new ProductDetails("Zapatillas", null, PRICE, Currency.ARS, stock),
+                "7dK2mQ9xPz1A", "zapatillas");
     }
 }

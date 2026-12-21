@@ -20,6 +20,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -41,6 +42,8 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 @ImportAutoConfiguration(FlywayAutoConfiguration.class)
 @Testcontainers
 class ProductRepositoryIntegrationTest {
+
+    private static final AtomicInteger PUBLIC_ID_SEQUENCE = new AtomicInteger();
 
     @Container
     @ServiceConnection
@@ -104,7 +107,7 @@ class ProductRepositoryIntegrationTest {
 
     @Test
     void existingProductsRemainWithoutCategoryAfterMigration() {
-        Product product = Product.openNew(UUID.randomUUID(),
+        Product product = product(UUID.randomUUID(),
                 new ProductDetails("Zapatillas", null, new BigDecimal("10.00"), Currency.ARS, null));
         productRepository.saveAndFlush(product);
 
@@ -117,7 +120,7 @@ class ProductRepositoryIntegrationTest {
 
     @Test
     void persistsProductWithNullableOwnerAndLowercaseStage() {
-        Product product = Product.openNew(null,
+        Product product = product(null,
                 new ProductDetails("Zapatillas", null, new BigDecimal("10.00"), Currency.ARS, null));
         productRepository.saveAndFlush(product);
 
@@ -131,7 +134,7 @@ class ProductRepositoryIntegrationTest {
 
     @Test
     void persistsAndFindsImagesByProduct() {
-        Product product = Product.openNew(UUID.randomUUID(),
+        Product product = product(UUID.randomUUID(),
                 new ProductDetails("Zapatillas", null, new BigDecimal("10.00"), Currency.USD, 2));
         productRepository.saveAndFlush(product);
         ProductImage image = ProductImage.of(UUID.randomUUID(), product.getId(), "products/x/y", "image/png");
@@ -147,11 +150,11 @@ class ProductRepositoryIntegrationTest {
     @Test
     void listExcludesDeletedAndOtherAccounts() {
         UUID owner = UUID.randomUUID();
-        Product own = Product.openNew(owner,
+        Product own = product(owner,
                 new ProductDetails("Mio", null, new BigDecimal("1.00"), Currency.ARS, null));
-        Product other = Product.openNew(UUID.randomUUID(),
+        Product other = product(UUID.randomUUID(),
                 new ProductDetails("Ajeno", null, new BigDecimal("2.00"), Currency.ARS, null));
-        Product deleted = Product.openNew(owner,
+        Product deleted = product(owner,
                 new ProductDetails("Borrado", null, new BigDecimal("3.00"), Currency.ARS, null));
         deleted.deleteLogically(Instant.now());
         productRepository.saveAllAndFlush(List.of(own, other, deleted));
@@ -166,7 +169,7 @@ class ProductRepositoryIntegrationTest {
     @Test
     void findByIdIsScopedToOwner() {
         UUID owner = UUID.randomUUID();
-        Product own = Product.openNew(owner,
+        Product own = product(owner,
                 new ProductDetails("Mio", null, new BigDecimal("1.00"), Currency.ARS, null));
         productRepository.saveAndFlush(own);
 
@@ -179,9 +182,9 @@ class ProductRepositoryIntegrationTest {
     @Test
     void findsAccountDraftsOnly() {
         UUID owner = UUID.randomUUID();
-        Product draft = Product.openNew(owner,
+        Product draft = product(owner,
                 new ProductDetails("Borrador", null, new BigDecimal("1.00"), Currency.ARS, null));
-        Product published = Product.openNew(owner,
+        Product published = product(owner,
                 new ProductDetails("Publicado", null, new BigDecimal("2.00"), Currency.ARS, null));
         published.publish();
         productRepository.saveAllAndFlush(List.of(draft, published));
@@ -198,7 +201,7 @@ class ProductRepositoryIntegrationTest {
         UUID owner = UUID.randomUUID();
         Product visible = publishedProduct(owner, "Visible", 3);
         Product otherVendor = publishedProduct(UUID.randomUUID(), "Otro vendedor", 8);
-        Product draft = Product.openNew(owner,
+        Product draft = product(owner,
                 new ProductDetails("Borrador", null, new BigDecimal("10.00"), Currency.ARS, 5));
         Product deleted = publishedProduct(owner, "Borrado", 5);
         deleted.deleteLogically(Instant.now());
@@ -245,7 +248,7 @@ class ProductRepositoryIntegrationTest {
         UUID seller = UUID.randomUUID();
         Product visible = publishedProduct(seller, "Visible", 3);
         Product withoutStock = publishedProduct(seller, "Sin stock informado", null);
-        Product draft = Product.openNew(seller,
+        Product draft = product(seller,
                 new ProductDetails("Borrador", null, new BigDecimal("10.00"), Currency.ARS, 3));
         Product deleted = publishedProduct(seller, "Borrado", 3);
         deleted.deleteLogically(Instant.now());
@@ -399,7 +402,7 @@ class ProductRepositoryIntegrationTest {
     @Test
     void findPublishedExcludesDraftAndUnpublishedProducts() {
         UUID owner = UUID.randomUUID();
-        Product draft = Product.openNew(owner,
+        Product draft = product(owner,
                 new ProductDetails("Borrador nuevo", null, new BigDecimal("10.00"), Currency.ARS, 3));
         Product unpublished = publishedProduct(owner, "Despublicado", 3);
         unpublished.unpublish();
@@ -414,7 +417,7 @@ class ProductRepositoryIntegrationTest {
 
     @Test
     void schemaRejectsNegativeStockSoItCanNeverReachThePublicReading() {
-        Product negative = Product.openNew(UUID.randomUUID(),
+        Product negative = product(UUID.randomUUID(),
                 new ProductDetails("Stock negativo", null, new BigDecimal("10.00"), Currency.ARS, -1));
         negative.publish();
 
@@ -476,7 +479,7 @@ class ProductRepositoryIntegrationTest {
 
     @Test
     void persistsAndRetrievesDescription() {
-        Product product = Product.openNew(UUID.randomUUID(),
+        Product product = product(UUID.randomUUID(),
                 new ProductDetails("Café", "  Café de tueste medio  ", new BigDecimal("10.00"), Currency.ARS, 3));
         productRepository.saveAndFlush(product);
         entityManager.clear();
@@ -487,12 +490,38 @@ class ProductRepositoryIntegrationTest {
     }
 
     @Test
-    void findPublicByIdReturnsPublishedProductWithPositiveStock() {
+    void existsByPublicIdReturnsTrueForExistingAndFalseForMissing() {
+        Product product = product(UUID.randomUUID(),
+                new ProductDetails("Zapatillas", null, new BigDecimal("10.00"), Currency.ARS, 3));
+        productRepository.saveAndFlush(product);
+        entityManager.clear();
+
+        assertThat(productRepository.existsByPublicId(product.getPublicId())).isTrue();
+        assertThat(productRepository.existsByPublicId("zzzzzzzzzzzz")).isFalse();
+    }
+
+    @Test
+    void rejectsTwoProductsWithTheSamePublicIdAtDatabaseLevel() {
+        UUID owner = UUID.randomUUID();
+        Product first = Product.openNew(owner,
+                new ProductDetails("Primero", null, new BigDecimal("10.00"), Currency.ARS, 3),
+                "ABCdef123456", "primero");
+        Product second = Product.openNew(owner,
+                new ProductDetails("Segundo", null, new BigDecimal("20.00"), Currency.ARS, 3),
+                "ABCdef123456", "segundo");
+        productRepository.saveAndFlush(first);
+
+        assertThatThrownBy(() -> productRepository.saveAndFlush(second))
+                .isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    @Test
+    void findPublicByPublicIdReturnsPublishedProductWithPositiveStock() {
         Product visible = publishedProductWithDescription(UUID.randomUUID(), "Visible", 3, "Descripción");
         productRepository.saveAndFlush(visible);
         entityManager.clear();
 
-        assertThat(productRepository.findPublicById(visible.getId(), ProductStage.PUBLISHED, 0))
+        assertThat(productRepository.findPublicByPublicId(visible.getPublicId(), ProductStage.PUBLISHED, 0))
                 .isPresent()
                 .get()
                 .extracting(Product::getDescription)
@@ -500,18 +529,19 @@ class ProductRepositoryIntegrationTest {
     }
 
     @Test
-    void findPublicByIdReturnsPublishedProductWithoutStockInformation() {
+    void findPublicByPublicIdReturnsPublishedProductWithoutStockInformation() {
         Product withoutStock = publishedProduct(UUID.randomUUID(), "Sin stock informado", null);
         productRepository.saveAndFlush(withoutStock);
         entityManager.clear();
 
-        assertThat(productRepository.findPublicById(withoutStock.getId(), ProductStage.PUBLISHED, 0)).isPresent();
+        assertThat(productRepository.findPublicByPublicId(withoutStock.getPublicId(), ProductStage.PUBLISHED, 0))
+                .isPresent();
     }
 
     @Test
-    void findPublicByIdHidesDraftUnpublishedDeletedOwnerlessAndZeroStock() {
+    void findPublicByPublicIdHidesDraftUnpublishedDeletedOwnerlessAndZeroStock() {
         UUID owner = UUID.randomUUID();
-        Product draft = Product.openNew(owner,
+        Product draft = product(owner,
                 new ProductDetails("Borrador", null, new BigDecimal("10.00"), Currency.ARS, 3));
         Product unpublished = publishedProduct(owner, "Despublicado", 3);
         unpublished.unpublish();
@@ -525,12 +555,17 @@ class ProductRepositoryIntegrationTest {
                 .executeUpdate();
         entityManager.clear();
 
-        assertThat(productRepository.findPublicById(draft.getId(), ProductStage.PUBLISHED, 0)).isEmpty();
-        assertThat(productRepository.findPublicById(unpublished.getId(), ProductStage.PUBLISHED, 0)).isEmpty();
-        assertThat(productRepository.findPublicById(deleted.getId(), ProductStage.PUBLISHED, 0)).isEmpty();
-        assertThat(productRepository.findPublicById(ownerless.getId(), ProductStage.PUBLISHED, 0)).isEmpty();
-        assertThat(productRepository.findPublicById(zeroStock.getId(), ProductStage.PUBLISHED, 0)).isEmpty();
-        assertThat(productRepository.findPublicById(UUID.randomUUID(), ProductStage.PUBLISHED, 0)).isEmpty();
+        assertThat(productRepository.findPublicByPublicId(draft.getPublicId(), ProductStage.PUBLISHED, 0))
+                .isEmpty();
+        assertThat(productRepository.findPublicByPublicId(unpublished.getPublicId(), ProductStage.PUBLISHED, 0))
+                .isEmpty();
+        assertThat(productRepository.findPublicByPublicId(deleted.getPublicId(), ProductStage.PUBLISHED, 0))
+                .isEmpty();
+        assertThat(productRepository.findPublicByPublicId(ownerless.getPublicId(), ProductStage.PUBLISHED, 0))
+                .isEmpty();
+        assertThat(productRepository.findPublicByPublicId(zeroStock.getPublicId(), ProductStage.PUBLISHED, 0))
+                .isEmpty();
+        assertThat(productRepository.findPublicByPublicId("zzzzzzzzzzzz", ProductStage.PUBLISHED, 0)).isEmpty();
     }
 
     @SuppressWarnings("unchecked")
@@ -621,10 +656,10 @@ class ProductRepositoryIntegrationTest {
     void panelQueriesReturnProductsWithAndWithoutCategory() {
         UUID owner = UUID.randomUUID();
         Category category = categoryRepository.saveAndFlush(Category.create(owner, "Calzado"));
-        Product withCategory = Product.openNew(owner,
+        Product withCategory = product(owner,
                 new ProductDetails("Con categoria", null, new BigDecimal("10.00"), Currency.ARS, 2));
         withCategory.assignCategory(category);
-        Product withoutCategory = Product.openNew(owner,
+        Product withoutCategory = product(owner,
                 new ProductDetails("Sin categoria", null, new BigDecimal("20.00"), Currency.ARS, 1));
         productRepository.saveAllAndFlush(List.of(withCategory, withoutCategory));
         entityManager.clear();
@@ -642,6 +677,8 @@ class ProductRepositoryIntegrationTest {
         assertThat(loadedWithCategory.getCategory()).isNotNull();
         assertThat(loadedWithCategory.getCategory().getId()).isEqualTo(category.getId());
         assertThat(loadedWithCategory.getCategory().getName()).isEqualTo("Calzado");
+        assertThat(loadedWithCategory.getPublicId()).matches("^[0-9A-Za-z]{12}$");
+        assertThat(loadedWithCategory.getSlug()).isEqualTo("producto");
         Product loadedWithoutCategory = panel.stream()
                 .filter(product -> product.getName().equals("Sin categoria"))
                 .findFirst()
@@ -663,7 +700,7 @@ class ProductRepositoryIntegrationTest {
         Product visibleWithCategory = publishedProduct(owner, "Con categoria", 3);
         visibleWithCategory.assignCategory(category);
         Product visibleWithoutCategory = publishedProduct(owner, "Sin categoria", 3);
-        Product draftWithCategory = Product.openNew(owner,
+        Product draftWithCategory = product(owner,
                 new ProductDetails("Borrador", null, new BigDecimal("10.00"), Currency.ARS, 3));
         draftWithCategory.assignCategory(category);
         productRepository.saveAllAndFlush(List.of(visibleWithCategory, visibleWithoutCategory, draftWithCategory));
@@ -689,12 +726,12 @@ class ProductRepositoryIntegrationTest {
         assertThat(loadedWithoutCategory.getCategory()).isNull();
 
         Product publicDetailWithCategory = productRepository
-                .findPublicById(visibleWithCategory.getId(), ProductStage.PUBLISHED, 0)
+                .findPublicByPublicId(visibleWithCategory.getPublicId(), ProductStage.PUBLISHED, 0)
                 .orElseThrow();
         assertThat(publicDetailWithCategory.getCategory()).isNotNull();
         assertThat(publicDetailWithCategory.getCategory().getName()).isEqualTo("Calzado");
         Product publicDetailWithoutCategory = productRepository
-                .findPublicById(visibleWithoutCategory.getId(), ProductStage.PUBLISHED, 0)
+                .findPublicByPublicId(visibleWithoutCategory.getPublicId(), ProductStage.PUBLISHED, 0)
                 .orElseThrow();
         assertThat(publicDetailWithoutCategory.getCategory()).isNull();
     }
@@ -711,9 +748,17 @@ class ProductRepositoryIntegrationTest {
         assertThat(locked.getStock()).isEqualTo(4);
     }
 
+    private static Product product(UUID owner, ProductDetails details) {
+        return Product.openNew(owner, details, nextPublicId(), "producto");
+    }
+
+    private static String nextPublicId() {
+        return String.format("%012d", PUBLIC_ID_SEQUENCE.incrementAndGet());
+    }
+
     private static Product publishedProductWithDescription(UUID owner, String name, Integer stock,
             String description) {
-        Product product = Product.openNew(owner,
+        Product product = product(owner,
                 new ProductDetails(name, description, new BigDecimal("10.00"), Currency.ARS, stock));
         product.publish();
         return product;
@@ -727,7 +772,7 @@ class ProductRepositoryIntegrationTest {
     }
 
     private static Product publishedProduct(UUID owner, String name, Integer stock) {
-        Product product = Product.openNew(owner,
+        Product product = product(owner,
                 new ProductDetails(name, null, new BigDecimal("10.00"), Currency.ARS, stock));
         product.publish();
         return product;

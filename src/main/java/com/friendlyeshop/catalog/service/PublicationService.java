@@ -29,6 +29,8 @@ public class PublicationService {
 
     private static final int MINIMUM_STOCK = 0;
 
+    private static final String PUBLICATION_NOT_FOUND = "La publicación no existe";
+
     private final ProductRepository productRepository;
 
     private final ProductImageRepository productImageRepository;
@@ -39,14 +41,25 @@ public class PublicationService {
 
     private final ProductLookup productLookup;
 
+    private final PublicationReferenceParser referenceParser;
+
+    private final ProductIdentityFactory productIdentityFactory;
+
+    private final ProductRegistrar productRegistrar;
+
     public PublicationService(ProductRepository productRepository,
             ProductImageRepository productImageRepository, CategoryRepository categoryRepository,
-            ProductResponseMapper responseMapper, ProductLookup productLookup) {
+            ProductResponseMapper responseMapper, ProductLookup productLookup,
+            PublicationReferenceParser referenceParser, ProductIdentityFactory productIdentityFactory,
+            ProductRegistrar productRegistrar) {
         this.productRepository = productRepository;
         this.productImageRepository = productImageRepository;
         this.categoryRepository = categoryRepository;
         this.responseMapper = responseMapper;
         this.productLookup = productLookup;
+        this.referenceParser = referenceParser;
+        this.productIdentityFactory = productIdentityFactory;
+        this.productRegistrar = productRegistrar;
     }
 
     @Transactional(readOnly = true)
@@ -92,9 +105,11 @@ public class PublicationService {
     }
 
     @Transactional(readOnly = true)
-    public PublicationDetailResponse detail(UUID id) {
-        Product product = productRepository.findPublicById(id, ProductStage.PUBLISHED, MINIMUM_STOCK)
-                .orElseThrow(() -> new ProductNotFoundException("La publicación no existe"));
+    public PublicationDetailResponse detail(String ref) {
+        String publicId = referenceParser.extractPublicId(ref)
+                .orElseThrow(() -> new ProductNotFoundException(PUBLICATION_NOT_FOUND));
+        Product product = productRepository.findPublicByPublicId(publicId, ProductStage.PUBLISHED, MINIMUM_STOCK)
+                .orElseThrow(() -> new ProductNotFoundException(PUBLICATION_NOT_FOUND));
         List<ProductImage> images = productImageRepository.findByProductId(product.getId());
         return responseMapper.toPublicationDetail(product, images);
     }
@@ -111,11 +126,14 @@ public class PublicationService {
             return 0;
         }
         for (PublicationRequest item : request.products()) {
-            Product product = Product.openNew(null,
-                    new ProductDetails(item.name(), null, item.price(), item.currency(), item.stock()));
-            product.takeOwnership(ownerAccountId);
-            product.publish();
-            productRepository.save(product);
+            ProductDetails details = new ProductDetails(item.name(), null, item.price(), item.currency(),
+                    item.stock());
+            productRegistrar.register(() -> {
+                Product product = productIdentityFactory.openNew(null, details, null);
+                product.takeOwnership(ownerAccountId);
+                product.publish();
+                return product;
+            });
         }
         return request.products().size();
     }
