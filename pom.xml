@@ -22,6 +22,8 @@
     <bouncycastle.version>1.85</bouncycastle.version>
     <snappy.version>1.1.10.9</snappy.version>
     <okhttp.version>5.1.0</okhttp.version>
+    <thumbnailator.version>0.4.20</thumbnailator.version>
+    <webp-imageio.version>0.10.0</webp-imageio.version>
     <jacoco.version>0.8.15</jacoco.version>
     <sonar-maven-plugin.version>5.1.0.4751</sonar-maven-plugin.version>
     <sonar.projectKey>Dariosoft_fes-catalog-api</sonar.projectKey>
@@ -70,6 +72,16 @@
       <groupId>com.squareup.okhttp3</groupId>
       <artifactId>okhttp-jvm</artifactId>
       <version>${okhttp.version}</version>
+    </dependency>
+    <dependency>
+      <groupId>com.github.usefulness</groupId>
+      <artifactId>webp-imageio</artifactId>
+      <version>${webp-imageio.version}</version>
+    </dependency>
+    <dependency>
+      <groupId>net.coobird</groupId>
+      <artifactId>thumbnailator</artifactId>
+      <version>${thumbnailator.version}</version>
     </dependency>
     <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-flyway</artifactId></dependency>
     <dependency><groupId>org.flywaydb</groupId><artifactId>flyway-core</artifactId></dependency>

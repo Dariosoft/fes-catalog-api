@@ -3,6 +3,7 @@ package com.friendlyeshop.catalog.service;
 import com.friendlyeshop.catalog.client.storage.ImageStorage;
 import com.friendlyeshop.catalog.client.storage.StoredImage;
 import com.friendlyeshop.catalog.exception.InvalidProductException;
+import com.friendlyeshop.catalog.exception.InvalidProductImageException;
 import com.friendlyeshop.catalog.mapper.ProductResponseMapper;
 import com.friendlyeshop.catalog.model.Category;
 import com.friendlyeshop.catalog.model.Product;
@@ -15,8 +16,11 @@ import com.friendlyeshop.catalog.repository.ProductImageRepository;
 import com.friendlyeshop.catalog.repository.ProductRepository;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import org.springframework.data.domain.Page;
@@ -27,6 +31,15 @@ import org.springframework.web.multipart.MultipartFile;
 
 @Service
 public class ProductService {
+
+    private static final long MAX_IMAGE_BYTES = 10_485_760L;
+
+    private static final Set<String> ALLOWED_IMAGE_TYPES =
+            Set.of("image/png", "image/jpeg", "image/jpg", "image/webp");
+
+    private static final String INVALID_IMAGE_TYPE_MESSAGE = "Cada imagen debe ser PNG, JPG o WebP.";
+
+    private static final String INVALID_IMAGE_SIZE_MESSAGE = "Cada imagen no puede superar los 10 MB.";
 
     private final ProductRepository productRepository;
 
@@ -100,8 +113,16 @@ public class ProductService {
         String slug = productSlugGenerator.fromName(request.name());
         product.update(ProductDetails.from(request), slug);
         product.assignCategory(category);
-        List<ProductImage> images = new ArrayList<>(productImageRepository.findByProductId(product.getId()));
-        images.addAll(storeImages(product.getId(), request.images()));
+        List<ProductImage> existing = new ArrayList<>(productImageRepository.findByProductId(product.getId()));
+        List<ProductImage> removed = selectRemovedImages(existing, request.removeImageIds());
+        existing.removeAll(removed);
+        List<ProductImage> stored = storeImages(product.getId(), request.images());
+        if (!removed.isEmpty()) {
+            productImageRepository.deleteAll(removed);
+            removed.forEach(image -> imageStorage.delete(image.getObjectKey()));
+        }
+        List<ProductImage> images = new ArrayList<>(existing);
+        images.addAll(stored);
         return responseMapper.toResponse(product, images);
     }
 
@@ -109,6 +130,11 @@ public class ProductService {
     public void deleteLogically(UUID ownerAccountId, UUID id) {
         Product product = productLookup.findOwned(ownerAccountId, id);
         product.deleteLogically(Instant.now());
+        List<ProductImage> images = new ArrayList<>(productImageRepository.findByProductId(product.getId()));
+        if (!images.isEmpty()) {
+            productImageRepository.deleteAll(images);
+            images.forEach(image -> imageStorage.delete(image.getObjectKey()));
+        }
     }
 
     private Page<Product> findPage(UUID ownerAccountId, String name, int page, int size) {
@@ -148,6 +174,25 @@ public class ProductService {
         if (request.stock() != null && request.stock() < 0) {
             throw new InvalidProductException("El stock del producto no puede ser negativo");
         }
+        validateImages(request.images());
+    }
+
+    private void validateImages(List<MultipartFile> images) {
+        if (images == null) {
+            return;
+        }
+        for (MultipartFile image : images) {
+            if (image == null || image.isEmpty()) {
+                continue;
+            }
+            String contentType = image.getContentType();
+            if (contentType == null || !ALLOWED_IMAGE_TYPES.contains(contentType.toLowerCase(Locale.ROOT))) {
+                throw new InvalidProductImageException(INVALID_IMAGE_TYPE_MESSAGE);
+            }
+            if (image.getSize() > MAX_IMAGE_BYTES) {
+                throw new InvalidProductImageException(INVALID_IMAGE_SIZE_MESSAGE);
+            }
+        }
     }
 
     private void validateCategoryOwnership(UUID ownerAccountId, ProductRequest request) {
@@ -162,6 +207,16 @@ public class ProductService {
 
     private boolean hasText(String value) {
         return value != null && !value.isBlank();
+    }
+
+    private List<ProductImage> selectRemovedImages(List<ProductImage> existing, List<UUID> removeImageIds) {
+        if (removeImageIds == null || removeImageIds.isEmpty()) {
+            return List.of();
+        }
+        Set<UUID> ids = new HashSet<>(removeImageIds);
+        return existing.stream()
+                .filter(image -> ids.contains(image.getId()))
+                .toList();
     }
 
     private List<ProductImage> storeImages(UUID productId, List<MultipartFile> files) {

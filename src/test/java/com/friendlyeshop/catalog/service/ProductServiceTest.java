@@ -16,12 +16,14 @@ import com.friendlyeshop.catalog.client.storage.ImageStorage;
 import com.friendlyeshop.catalog.client.storage.StoredImage;
 import com.friendlyeshop.catalog.config.CatalogProperties;
 import com.friendlyeshop.catalog.exception.InvalidProductException;
+import com.friendlyeshop.catalog.exception.InvalidProductImageException;
 import com.friendlyeshop.catalog.exception.ProductNotFoundException;
 import com.friendlyeshop.catalog.mapper.ProductResponseMapper;
 import com.friendlyeshop.catalog.model.dto.in.ProductDetails;
 import com.friendlyeshop.catalog.model.enums.Currency;
 import com.friendlyeshop.catalog.model.Category;
 import com.friendlyeshop.catalog.model.Product;
+import com.friendlyeshop.catalog.model.ProductImage;
 import com.friendlyeshop.catalog.model.enums.ProductStage;
 import com.friendlyeshop.catalog.model.dto.request.ProductRequest;
 import com.friendlyeshop.catalog.model.dto.out.ProductPageResponse;
@@ -29,6 +31,7 @@ import com.friendlyeshop.catalog.model.dto.out.ProductResponse;
 import com.friendlyeshop.catalog.repository.ProductImageRepository;
 import com.friendlyeshop.catalog.repository.ProductRepository;
 import java.math.BigDecimal;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -121,6 +124,27 @@ class ProductServiceTest {
 
         assertThatThrownBy(() -> service.create(UUID.randomUUID(), form))
                 .isInstanceOf(InvalidProductException.class);
+    }
+
+    @Test
+    void rejectsImagesWithUnsupportedContentType() {
+        MockMultipartFile file = new MockMultipartFile("images", "notes.txt", "text/plain", "data".getBytes());
+
+        assertThatThrownBy(() -> service.create(UUID.randomUUID(), form(List.of(file))))
+                .isInstanceOf(InvalidProductImageException.class)
+                .hasMessage("Cada imagen debe ser PNG, JPG o WebP.");
+        assertThat(imageStorage.storedCount).isZero();
+    }
+
+    @Test
+    void rejectsImagesBiggerThanTenMegabytes() {
+        MockMultipartFile file = new MockMultipartFile(
+                "images", "photo.png", "image/png", new byte[10_485_761]);
+
+        assertThatThrownBy(() -> service.create(UUID.randomUUID(), form(List.of(file))))
+                .isInstanceOf(InvalidProductImageException.class)
+                .hasMessage("Cada imagen no puede superar los 10 MB.");
+        assertThat(imageStorage.storedCount).isZero();
     }
 
     @Test
@@ -324,6 +348,30 @@ class ProductServiceTest {
     }
 
     @Test
+    void updateRemovesOmittedImagesFromDatabaseAndStorage() {
+        UUID owner = UUID.randomUUID();
+        Product product = newProduct(owner,
+                new ProductDetails("Zapatillas", null, new BigDecimal("5.00"), Currency.ARS, 1));
+        UUID keptId = UUID.randomUUID();
+        UUID removedId = UUID.randomUUID();
+        ProductImage kept = ProductImage.of(keptId, product.getId(), "products/kept", "image/webp");
+        ProductImage removed = ProductImage.of(removedId, product.getId(), "products/removed", "image/webp");
+        when(productRepository.findByIdAndOwnerAccountIdAndDeletedAtIsNull(product.getId(), owner))
+                .thenReturn(Optional.of(product));
+        when(productImageRepository.findByProductId(product.getId())).thenReturn(List.of(kept, removed));
+        stubSaves();
+
+        ProductRequest request = new ProductRequest("Zapatillas", null, new BigDecimal("9.00"),
+                Currency.ARS, 2, List.of(), null, null, List.of(removedId));
+
+        ProductResponse response = service.update(owner, product.getId(), request);
+
+        assertThat(response.images()).extracting(image -> image.id()).containsExactly(keptId);
+        verify(productImageRepository).deleteAll(List.of(removed));
+        assertThat(imageStorage.deletedKeys).containsExactly("products/removed");
+    }
+
+    @Test
     void updateKeepsSlugAndPublicIdWhenNameDoesNotChange() {
         UUID owner = UUID.randomUUID();
         Product product = newProduct(owner,
@@ -373,16 +421,21 @@ class ProductServiceTest {
     }
 
     @Test
-    void deletesLogicallyOwnedProduct() {
+    void deletesLogicallyOwnedProductAndItsImages() {
         UUID owner = UUID.randomUUID();
         Product product = newProduct(owner,
                 new ProductDetails("Zapatillas", null, new BigDecimal("5.00"), Currency.ARS, null));
+        ProductImage first = ProductImage.of(UUID.randomUUID(), product.getId(), "products/first", "image/webp");
+        ProductImage second = ProductImage.of(UUID.randomUUID(), product.getId(), "products/second", "image/webp");
         when(productRepository.findByIdAndOwnerAccountIdAndDeletedAtIsNull(product.getId(), owner))
                 .thenReturn(Optional.of(product));
+        when(productImageRepository.findByProductId(product.getId())).thenReturn(List.of(first, second));
 
         service.deleteLogically(owner, product.getId());
 
         assertThat(product.isDeleted()).isTrue();
+        verify(productImageRepository).deleteAll(List.of(first, second));
+        assertThat(imageStorage.deletedKeys).containsExactly("products/first", "products/second");
     }
 
     @Test
@@ -588,6 +641,8 @@ class ProductServiceTest {
 
         private int storedCount;
 
+        private final List<String> deletedKeys = new ArrayList<>();
+
         @Override
         public StoredImage store(UUID productId, UUID imageId, MultipartFile file) {
             storedCount++;
@@ -597,6 +652,11 @@ class ProductServiceTest {
         @Override
         public ProductImageContentDetails load(String objectKey) {
             throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public void delete(String objectKey) {
+            deletedKeys.add(objectKey);
         }
     }
 }

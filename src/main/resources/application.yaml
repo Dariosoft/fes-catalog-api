@@ -23,8 +23,8 @@ spring:
         default-requeue-rejected: false
   servlet:
     multipart:
-      max-file-size: 2MB
-      max-request-size: 25MB
+      max-file-size: 10MB
+      max-request-size: 110MB
 fes:
   storage:
     endpoint: ${S3_ENDPOINT}

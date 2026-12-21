@@ -10,6 +10,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
 
 class CategoryExceptionHandlerWebTest {
 
@@ -46,6 +47,22 @@ class CategoryExceptionHandlerWebTest {
                 .andExpect(jsonPath("$.message").value("El nombre de la categoría es obligatorio"));
     }
 
+    @Test
+    void mapsInvalidProductImageTo400InSpanish() throws Exception {
+        mockMvc.perform(get("/test/image/invalid"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("datos_invalidos"))
+                .andExpect(jsonPath("$.message").value("La imagen es demasiado pesada"));
+    }
+
+    @Test
+    void mapsTooLargeUploadTo400InSpanish() throws Exception {
+        mockMvc.perform(get("/test/image/too-large"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("datos_invalidos"))
+                .andExpect(jsonPath("$.message").value("Cada imagen no puede superar los 10 MB."));
+    }
+
     @RestController
     private static final class ThrowingController {
 
@@ -62,6 +79,16 @@ class CategoryExceptionHandlerWebTest {
         @GetMapping("/test/category/invalid")
         void invalid() {
             throw new InvalidCategoryException("El nombre de la categoría es obligatorio");
+        }
+
+        @GetMapping("/test/image/invalid")
+        void invalidImage() {
+            throw new InvalidProductImageException("La imagen es demasiado pesada");
+        }
+
+        @GetMapping("/test/image/too-large")
+        void tooLarge() {
+            throw new MaxUploadSizeExceededException(10_485_760L);
         }
     }
 }

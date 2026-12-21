@@ -9,4 +9,6 @@ public interface ImageStorage {
     StoredImage store(UUID productId, UUID imageId, MultipartFile file);
 
     ProductImageContentDetails load(String objectKey);
+
+    void delete(String objectKey);
 }

@@ -195,6 +195,26 @@ class ProductControllerWebTest {
     }
 
     @Test
+    void forwardsRemovedImageIdsWhenUpdatingProduct() throws Exception {
+        UUID owner = UUID.randomUUID();
+        UUID id = UUID.randomUUID();
+        UUID imageId = UUID.randomUUID();
+        when(productService.update(any(), any(), any())).thenReturn(response());
+
+        mockMvc.perform(multipart(HttpMethod.PUT, "/catalog/products/{id}", id)
+                        .param("name", "Nuevas")
+                        .param("price", "12.00")
+                        .param("currency", "USD")
+                        .param("ownerAccountId", owner.toString())
+                        .param("removeImageIds", imageId.toString()))
+                .andExpect(status().isOk());
+
+        ArgumentCaptor<ProductRequest> captor = ArgumentCaptor.forClass(ProductRequest.class);
+        verify(productService).update(eq(owner), eq(id), captor.capture());
+        assertThat(captor.getValue().removeImageIds()).containsExactly(imageId);
+    }
+
+    @Test
     void updatesProduct() throws Exception {
         UUID owner = UUID.randomUUID();
         UUID id = UUID.randomUUID();
