@@ -1,9 +1,13 @@
 package com.friendlyeshop.catalog.messaging.rabbit.publisher;
 
 import com.friendlyeshop.catalog.exception.StockResultPublishException;
+import com.friendlyeshop.catalog.messaging.rabbit.model.dto.StockAdjustmentRejectedMessage;
+import com.friendlyeshop.catalog.messaging.rabbit.model.dto.StockAdjustmentReservedMessage;
 import com.friendlyeshop.catalog.messaging.rabbit.model.dto.StockRejectedMessage;
 import com.friendlyeshop.catalog.messaging.rabbit.model.dto.StockReservedMessage;
+import com.friendlyeshop.catalog.model.StockAdjustment;
 import com.friendlyeshop.catalog.model.StockReservation;
+import com.friendlyeshop.catalog.model.enums.AdjustmentStatus;
 import com.friendlyeshop.catalog.model.enums.ReservationStatus;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
@@ -34,6 +38,14 @@ public class StockResultPublisher {
             publishConfirmed(RESERVED_ROUTING_KEY, StockReservedMessage.from(reservation));
         } else {
             publishConfirmed(REJECTED_ROUTING_KEY, StockRejectedMessage.from(reservation));
+        }
+    }
+
+    public void publishAdjustment(StockAdjustment adjustment) {
+        if (adjustment.getStatus() == AdjustmentStatus.APPLIED) {
+            publishConfirmed(RESERVED_ROUTING_KEY, StockAdjustmentReservedMessage.from(adjustment));
+        } else {
+            publishConfirmed(REJECTED_ROUTING_KEY, StockAdjustmentRejectedMessage.from(adjustment));
         }
     }
 

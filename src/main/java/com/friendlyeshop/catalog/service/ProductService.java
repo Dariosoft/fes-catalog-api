@@ -10,6 +10,7 @@ import com.friendlyeshop.catalog.model.Product;
 import com.friendlyeshop.catalog.model.ProductImage;
 import com.friendlyeshop.catalog.model.dto.in.ProductDetails;
 import com.friendlyeshop.catalog.model.dto.request.ProductRequest;
+import com.friendlyeshop.catalog.model.dto.out.ProductLookupResponse;
 import com.friendlyeshop.catalog.model.dto.out.ProductPageResponse;
 import com.friendlyeshop.catalog.model.dto.out.ProductResponse;
 import com.friendlyeshop.catalog.repository.ProductImageRepository;
@@ -101,6 +102,12 @@ public class ProductService {
         }
         return responseMapper.toProductPage(result.getContent(), imagesByProductId(result.getContent()),
                 page, size, result.getTotalElements(), result.getTotalPages());
+    }
+
+    @Transactional(readOnly = true)
+    public ProductLookupResponse lookup(UUID ownerAccountId, UUID productId) {
+        Product product = productLookup.findOwned(ownerAccountId, productId);
+        return ProductLookupResponse.from(product);
     }
 
     @Transactional
