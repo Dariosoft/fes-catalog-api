@@ -26,6 +26,7 @@ import com.friendlyeshop.catalog.model.Product;
 import com.friendlyeshop.catalog.model.ProductImage;
 import com.friendlyeshop.catalog.model.enums.ProductStage;
 import com.friendlyeshop.catalog.model.dto.request.ProductRequest;
+import com.friendlyeshop.catalog.model.dto.out.ProductLookupResponse;
 import com.friendlyeshop.catalog.model.dto.out.ProductPageResponse;
 import com.friendlyeshop.catalog.model.dto.out.ProductResponse;
 import com.friendlyeshop.catalog.repository.ProductImageRepository;
@@ -616,6 +617,56 @@ class ProductServiceTest {
                 .isInstanceOf(InvalidProductException.class)
                 .hasMessage("El producto debe tener un dueño para tener una categoría");
         verifyNoInteractions(categoryService, productRepository);
+    }
+
+    @Test
+    void lookupReturnsCurrentPublishedFields() {
+        UUID owner = UUID.randomUUID();
+        Product product = newProduct(owner,
+                new ProductDetails("Café molido", null, new BigDecimal("1200.00"), Currency.ARS, 15));
+        product.publish();
+        when(productRepository.findByIdAndOwnerAccountIdAndDeletedAtIsNull(product.getId(), owner))
+                .thenReturn(Optional.of(product));
+
+        ProductLookupResponse response = service.lookup(owner, product.getId());
+
+        assertThat(response.id()).isEqualTo(product.getId());
+        assertThat(response.ownerAccountId()).isEqualTo(owner);
+        assertThat(response.name()).isEqualTo("Café molido");
+        assertThat(response.price()).isEqualByComparingTo("1200.00");
+        assertThat(response.currency()).isEqualTo(Currency.ARS);
+        assertThat(response.stock()).isEqualTo(15);
+        assertThat(response.stage()).isEqualTo(ProductStage.PUBLISHED);
+        verify(productRepository, never()).save(any(Product.class));
+        verify(productRepository, never()).saveAndFlush(any(Product.class));
+    }
+
+    @Test
+    void lookupReturnsNullStockAndDraftStageWithoutMutatingTheProduct() {
+        UUID owner = UUID.randomUUID();
+        Product product = newProduct(owner,
+                new ProductDetails("Café molido", null, new BigDecimal("1200.00"), Currency.USD, null));
+        when(productRepository.findByIdAndOwnerAccountIdAndDeletedAtIsNull(product.getId(), owner))
+                .thenReturn(Optional.of(product));
+
+        ProductLookupResponse response = service.lookup(owner, product.getId());
+
+        assertThat(response.stock()).isNull();
+        assertThat(response.stage()).isEqualTo(ProductStage.DRAFT);
+        assertThat(product.getStock()).isNull();
+        assertThat(product.getStage()).isEqualTo(ProductStage.DRAFT);
+        assertThat(product.getPrice()).isEqualByComparingTo("1200.00");
+        assertThat(product.getCurrency()).isEqualTo(Currency.USD);
+    }
+
+    @Test
+    void lookupRejectsMissingDeletedOrForeignProducts() {
+        UUID owner = UUID.randomUUID();
+        UUID id = UUID.randomUUID();
+        when(productRepository.findByIdAndOwnerAccountIdAndDeletedAtIsNull(id, owner)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.lookup(owner, id))
+                .isInstanceOf(ProductNotFoundException.class);
     }
 
     private void stubSaves() {

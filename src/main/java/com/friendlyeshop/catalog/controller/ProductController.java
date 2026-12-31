@@ -1,6 +1,7 @@
 package com.friendlyeshop.catalog.controller;
 
 import com.friendlyeshop.catalog.model.dto.request.ProductRequest;
+import com.friendlyeshop.catalog.model.dto.out.ProductLookupResponse;
 import com.friendlyeshop.catalog.model.dto.out.ProductPageResponse;
 import com.friendlyeshop.catalog.model.dto.out.ProductResponse;
 import com.friendlyeshop.catalog.service.ProductService;
@@ -36,6 +37,11 @@ public class ProductController {
             @RequestParam(required = false) String page,
             @RequestParam(required = false) String size) {
         return productService.list(ownerAccountId, name, page, size);
+    }
+
+    @GetMapping("/{id}")
+    public ProductLookupResponse get(@PathVariable UUID id, @RequestParam UUID ownerAccountId) {
+        return productService.lookup(ownerAccountId, id);
     }
 
     @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)

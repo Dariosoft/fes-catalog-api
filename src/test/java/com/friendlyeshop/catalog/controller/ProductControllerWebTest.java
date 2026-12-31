@@ -21,6 +21,7 @@ import com.friendlyeshop.catalog.model.enums.Currency;
 import com.friendlyeshop.catalog.model.enums.ProductStage;
 import com.friendlyeshop.catalog.model.dto.request.ProductRequest;
 import com.friendlyeshop.catalog.model.dto.out.CategoryResponse;
+import com.friendlyeshop.catalog.model.dto.out.ProductLookupResponse;
 import com.friendlyeshop.catalog.model.dto.out.ProductPageResponse;
 import com.friendlyeshop.catalog.model.dto.out.ProductResponse;
 import com.friendlyeshop.catalog.service.ProductService;
@@ -314,6 +315,82 @@ class ProductControllerWebTest {
                 .andExpect(jsonPath("$.error").value("datos_invalidos"));
 
         verify(productService, never()).create(any(), any());
+    }
+
+    @Test
+    void returnsLookupWithAllFieldsForPublishedProduct() throws Exception {
+        UUID owner = UUID.randomUUID();
+        UUID id = UUID.randomUUID();
+        ProductLookupResponse lookup = new ProductLookupResponse(id, owner, "Café molido",
+                new BigDecimal("1200.00"), Currency.ARS, 15, ProductStage.PUBLISHED);
+        when(productService.lookup(owner, id)).thenReturn(lookup);
+
+        mockMvc.perform(get("/catalog/products/{id}", id).param("ownerAccountId", owner.toString()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(id.toString()))
+                .andExpect(jsonPath("$.ownerAccountId").value(owner.toString()))
+                .andExpect(jsonPath("$.name").value("Café molido"))
+                .andExpect(jsonPath("$.price").value(1200.00))
+                .andExpect(jsonPath("$.currency").value("ARS"))
+                .andExpect(jsonPath("$.stock").value(15))
+                .andExpect(jsonPath("$.stage").value("published"));
+    }
+
+    @Test
+    void returnsLookupWithNullStockAndDraftStage() throws Exception {
+        UUID owner = UUID.randomUUID();
+        UUID id = UUID.randomUUID();
+        ProductLookupResponse lookup = new ProductLookupResponse(id, owner, "Café molido",
+                new BigDecimal("1200.00"), Currency.USD, null, ProductStage.DRAFT);
+        when(productService.lookup(owner, id)).thenReturn(lookup);
+
+        mockMvc.perform(get("/catalog/products/{id}", id).param("ownerAccountId", owner.toString()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.stock").value(nullValue()))
+                .andExpect(jsonPath("$.stage").value("draft"));
+    }
+
+    @Test
+    void rejectsLookupWithoutOwnerAccountId() throws Exception {
+        UUID id = UUID.randomUUID();
+
+        mockMvc.perform(get("/catalog/products/{id}", id))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("datos_invalidos"));
+        verify(productService, never()).lookup(any(), any());
+    }
+
+    @Test
+    void rejectsLookupWithInvalidOwnerAccountId() throws Exception {
+        UUID id = UUID.randomUUID();
+
+        mockMvc.perform(get("/catalog/products/{id}", id).param("ownerAccountId", "invalid"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("datos_invalidos"));
+        verify(productService, never()).lookup(any(), any());
+    }
+
+    @Test
+    void rejectsLookupWithInvalidProductId() throws Exception {
+        UUID owner = UUID.randomUUID();
+
+        mockMvc.perform(get("/catalog/products/{id}", "invalid").param("ownerAccountId", owner.toString()))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("datos_invalidos"));
+        verify(productService, never()).lookup(any(), any());
+    }
+
+    @Test
+    void returnsNotFoundForMissingDeletedOrForeignProduct() throws Exception {
+        UUID owner = UUID.randomUUID();
+        UUID id = UUID.randomUUID();
+        when(productService.lookup(owner, id)).thenThrow(new ProductNotFoundException("El producto no existe"));
+
+        mockMvc.perform(get("/catalog/products/{id}", id).param("ownerAccountId", owner.toString()))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.error").value("producto_no_encontrado"))
+                .andExpect(jsonPath("$.id").doesNotExist())
+                .andExpect(jsonPath("$.name").doesNotExist());
     }
 
     private ProductPageResponse pageOf(ProductResponse... products) {
